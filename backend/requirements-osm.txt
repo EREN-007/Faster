@@ -1,0 +1,3 @@
+# Uniquement pour scripts/build_moncton_graph.py (téléchargement de la carte OSM)
+osmnx>=1.9
+networkx>=3.2
