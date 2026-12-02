@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "Tournée Moncton",
+    "slug": "tournee-moncton",
+    "scheme": "tournee",
+    "version": "0.2.0",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0F14",
+    "icon": "./assets/icon.png",
+    "splash": { "backgroundColor": "#0B0F14" },
+    "ios": {
+      "bundleIdentifier": "ca.tournee.moncton",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Votre position sert au guidage et au suivi de la tournée, uniquement pendant la tournée. / Your location is used for guidance and route tracking, only during the route.",
+        "NSCameraUsageDescription": "La caméra sert à photographier la preuve de livraison. / The camera is used to photograph proof of delivery.",
+        "UIBackgroundModes": ["audio"]
+      }
+    },
+    "android": {
+      "package": "ca.tournee.moncton",
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA", "VIBRATE", "POST_NOTIFICATIONS"],
+      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#0B0F14" }
+    },
+    "plugins": [
+      "@maplibre/maplibre-react-native",
+      ["expo-location", { "locationWhenInUsePermission": "Votre position sert au guidage pendant la tournée." }],
+      ["expo-notifications", { "color": "#2F8CFF" }],
+      ["expo-image-picker", { "cameraPermission": "La caméra sert à photographier la preuve de livraison." }],
+      "expo-secure-store"
+    ],
+    "extra": {
+      "apiUrl": "http://10.0.2.2:8000",
+      "mapStyle": "https://tiles.openfreemap.org/styles/dark",
+      "eas": { "projectId": "" }
+    }
+  }
+}

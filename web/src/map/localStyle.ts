@@ -1,6 +1,7 @@
 // Style de carte sombre « console de bord », construit à partir du réseau routier
 // servi par notre API. Fonctionne entièrement hors ligne (pas de tuiles externes).
-import type { FillExtrusionLayerSpecification, StyleSpecification } from "maplibre-gl";
+// Types de la spécification de style : partagés avec l'application mobile (MapLibre React Native).
+import type { FillExtrusionLayerSpecification, StyleSpecification } from "@maplibre/maplibre-gl-style-spec";
 
 type FC = GeoJSON.FeatureCollection;
 type Line = GeoJSON.Feature<GeoJSON.LineString>;

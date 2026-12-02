@@ -1,0 +1,10 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUnusedLocals": true,
+    "types": ["geojson"],
+    "paths": { "@shared/*": ["../web/src/*"] }
+  },
+  "include": ["index.ts", "src"]
+}

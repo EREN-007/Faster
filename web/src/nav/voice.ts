@@ -2,14 +2,24 @@
 import type { Lang } from "../i18n";
 import type { NavStep } from "./session";
 
+/** Moteur de synthèse vocale : Web Speech par défaut, expo-speech sur mobile. */
+export type SpeakImpl = (text: string, lang: string, volume: number) => void;
+
 export class Voice {
   enabled = true;
   volume = 0.9;
   lang: Lang = "fr";
   private announced = new Set<string>();
 
+  constructor(private impl?: SpeakImpl) {}
+
   speak(text: string): void {
-    if (!this.enabled || typeof speechSynthesis === "undefined") return;
+    if (!this.enabled) return;
+    if (this.impl) {
+      this.impl(text, this.lang === "fr" ? "fr-CA" : "en-CA", this.volume);
+      return;
+    }
+    if (typeof speechSynthesis === "undefined") return;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = this.lang === "fr" ? "fr-CA" : "en-CA";
     u.volume = this.volume;
