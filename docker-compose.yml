@@ -1,0 +1,25 @@
+# Démarrage local complet.
+#   docker compose up --build                      → API + web sur http://localhost:8000 (moteur interne)
+#   docker compose --profile osrm up --build       → + serveur OSRM (voir osrm/README dans le README principal)
+services:
+  app:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      ROUTING_ENGINE: ${ROUTING_ENGINE:-internal}
+      OSRM_URL: http://osrm:5000
+      GEOCODER: ${GEOCODER:-local}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////data/livraison.db}
+      GRAPH_PATH: /data/moncton.graph.json
+    volumes:
+      - ./backend/data:/data
+
+  # Moteur de routage OSRM (Contraction Hierarchies). Prépare d'abord les données :
+  #   ./scripts/prepare_osrm.sh
+  osrm:
+    profiles: ["osrm"]
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    command: osrm-routed --algorithm ch /data/new-brunswick-latest.osrm
+    volumes:
+      - ./osrm:/data
+    ports: ["5000:5000"]

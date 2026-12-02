@@ -39,6 +39,7 @@ class Step:
     bearing_after: float
     instruction_fr: str
     instruction_en: str
+    speed_limit: float = 0.0  # km/h sur la rue de cette étape (0 = inconnue)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -78,6 +79,7 @@ class Segment:
     street: str
     length: float
     time: float
+    speed_limit: float = 0.0
 
 
 def build_steps(segments: list[Segment]) -> list[Step]:
@@ -114,6 +116,8 @@ def build_steps(segments: list[Segment]) -> list[Step]:
                            bearing_out(seg), fr, en)
         cur.distance += seg.length
         cur.duration += seg.time
+        if seg.speed_limit and not cur.speed_limit:
+            cur.speed_limit = seg.speed_limit
         prev = seg
     steps.append(cur)
     last = segments[-1].coords[-1]

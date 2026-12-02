@@ -18,7 +18,7 @@ from typing import Protocol
 import httpx
 
 from .geo import haversine_m
-from .graph import RoadGraph
+from .graph import DEFAULT_SPEEDS_KMH, FALLBACK_SPEED_KMH, RoadGraph
 from .instructions import Segment, Step, build_steps
 from .shortest_path import astar, dijkstra_one_to_many
 
@@ -104,7 +104,8 @@ class InternalEngine:
         for arc in res.arcs:
             e = g.edges[arc.edge]
             pts = e.coords(g.lat, g.lon, arc.forward)
-            segments.append(Segment(pts, e.name, arc.length, arc.time))
+            limit = e.maxspeed or DEFAULT_SPEEDS_KMH.get(e.highway, FALLBACK_SPEED_KMH)
+            segments.append(Segment(pts, e.name, arc.length, arc.time, round(limit)))
             coords.extend(pts[1:] if coords and _same(coords[-1], pts[0]) else pts)
         if not res.arcs:
             coords.append((g.lat[na], g.lon[na]))
