@@ -36,15 +36,35 @@ class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
-    email: Mapped[str | None] = mapped_column(String(200), unique=True)
+    email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(20), default="driver")  # driver | dispatcher
     vehicle: Mapped[str] = mapped_column(String(10), default="car")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    lang: Mapped[str] = mapped_column(String(2), default="fr")
+    push_token: Mapped[str | None] = mapped_column(String(300))  # ExponentPushToken[...]
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Dispatch(Base):
+    """Répartition d'un lot de livraisons entre plusieurs livreurs."""
+
+    __tablename__ = "dispatches"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    method: Mapped[str] = mapped_column(String(20), default="")
+    makespan_s: Mapped[float | None] = mapped_column(Float)
 
 
 class Tour(Base):
     __tablename__ = "tours"
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)  # livreur
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    dispatch_id: Mapped[int | None] = mapped_column(ForeignKey("dispatches.id", ondelete="SET NULL"), index=True)
     name: Mapped[str] = mapped_column(String(120), default="Tournée")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     start_lat: Mapped[float] = mapped_column(Float)
@@ -97,6 +117,20 @@ class Position(Base):
     speed: Mapped[float | None] = mapped_column(Float)    # m/s
     heading: Mapped[float | None] = mapped_column(Float)  # degrés
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tour_id: Mapped[int | None] = mapped_column(ForeignKey("tours.id", ondelete="CASCADE"), index=True)
+    delivery_id: Mapped[int | None] = mapped_column(ForeignKey("deliveries.id", ondelete="CASCADE"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    channel: Mapped[str] = mapped_column(String(10))   # sms | push | log
+    recipient: Mapped[str] = mapped_column(String(300), default="")
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10))    # sent | failed | skipped
+    detail: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 def make_engine(url: str):

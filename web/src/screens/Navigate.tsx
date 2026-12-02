@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, socketUrl, type Delivery, type DeliveryStatus, type Tour } from "../api";
+import { api, socketUrl, type Delivery, type DeliveryStatus, type Tour, type TrafficInfo } from "../api";
 import { useApp } from "../app-context";
 import type { MapController } from "../map/controller";
 import { haversine, type LngLat } from "../nav/geometry";
 import { NavSession } from "../nav/session";
 import { Voice } from "../nav/voice";
-import { Compass, Gear, List, ManeuverArrow, Mute, Refresh, Volume, X } from "../icons";
+import { Alert, Compass, Gear, List, ManeuverArrow, Mute, Refresh, Volume, X } from "../icons";
 import { markers, ordered, vibrate } from "./common";
 import StopSheet from "./StopSheet";
 
@@ -24,10 +24,12 @@ interface Hud {
 
 const ARRIVE_M = 25;
 
-export default function Navigate({ ctl, tour, setTour, onFinish, onSettings, onExit }: {
+export default function Navigate({ ctl, tour, setTour, traffic, onTrafficChanged, onFinish, onSettings, onExit }: {
   ctl: MapController;
   tour: Tour;
   setTour: (t: Tour) => void;
+  traffic: TrafficInfo | null;
+  onTrafficChanged: () => void;
   onFinish: (t: Tour) => void;
   onSettings: () => void;
   onExit: () => void;
@@ -38,6 +40,8 @@ export default function Navigate({ ctl, tour, setTour, onFinish, onSettings, onE
   const [showList, setShowList] = useState(false);
   const [rerouting, setRerouting] = useState(false);
   const [following, setFollowing] = useState(true);
+  const [jamAhead, setJamAhead] = useState(false);
+  const dismissedVersion = useRef(-1);
 
   const session = useRef<NavSession | null>(null);
   const tourRef = useRef(tour);
@@ -238,6 +242,36 @@ export default function Navigate({ ctl, tour, setTour, onFinish, onSettings, onE
     return () => cancelAnimationFrame(raf);
   }, [ctl, onFinish, reroute, t]);
 
+  // ------------------------------------------- circulation sur la route
+  // Recalcul proposé quand un ralentissement apparaît sur les prochains kilomètres.
+  useEffect(() => {
+    const s = session.current;
+    if (!traffic || !s || s.finished || traffic.version === dismissedVersion.current) return;
+    if (traffic.version === tourRef.current.plan?.traffic_version) return; // déjà pris en compte au calcul
+    const ahead = s.leg.poly.slice(s.d, s.d + 5000);
+    const hit = traffic.features.some((f) =>
+      (f.geometry as GeoJSON.LineString).coordinates.some((c) =>
+        ahead.some((p) => haversine(p, c as LngLat) < 30)));
+    setJamAhead(hit);
+    if (hit) {
+      voice.current.speak(settingsRef.current.lang === "fr" ? "Ralentissement signalé sur votre route." : "Slowdown reported on your route.");
+    }
+  }, [traffic]);
+
+  const reportJam = async () => {
+    const s = session.current;
+    if (!s) return;
+    const { pos } = s.leg.poly.at(s.d + 150);
+    try {
+      await api.reportTraffic({ lat: pos[1], lon: pos[0], level: "heavy", radius_m: 100, minutes: 45 });
+      toast(t.jamReported);
+      if (traffic) dismissedVersion.current = traffic.version + 1;
+      onTrafficChanged();
+    } catch (e) {
+      toast(`${t.error} : ${(e as Error).message}`);
+    }
+  };
+
   // --------------------------------------------------------- statut arrêt
   const setStatus = async (d: Delivery, status: DeliveryStatus, proof?: { photo?: string; signature?: string; code?: string }) => {
     try {
@@ -314,6 +348,7 @@ export default function Navigate({ ctl, tour, setTour, onFinish, onSettings, onE
           {settings.voice ? <Volume /> : <Mute />}
         </button>
         <button className="icon-btn" onClick={() => reroute()} disabled={rerouting} aria-label={t.recalc}><Refresh /></button>
+        <button className="icon-btn" onClick={reportJam} aria-label={t.reportJam} title={t.reportJam} style={{ color: "var(--warn)" }}><Alert /></button>
         <button className="icon-btn" onClick={onSettings} aria-label={t.settings}><Gear /></button>
       </div>
       {hud && (
@@ -323,6 +358,14 @@ export default function Navigate({ ctl, tour, setTour, onFinish, onSettings, onE
         </div>
       )}
       {rerouting && <div className="reroute-banner"><Refresh size={18} /> {t.offRoute}</div>}
+      {jamAhead && !rerouting && (
+        <div className="traffic-banner" role="alert">
+          <Alert size={18} /> <span className="grow" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{t.trafficAhead}</span>
+          <button className="btn sm" onClick={() => { setJamAhead(false); dismissedVersion.current = traffic?.version ?? -1; reroute(); }}>{t.recalc}</button>
+          <button className="icon-btn" style={{ width: 36, height: 36 }} aria-label={t.close}
+            onClick={() => { setJamAhead(false); dismissedVersion.current = traffic?.version ?? -1; }}><X size={18} /></button>
+        </div>
+      )}
 
       {!arrived && hud && (
         <div className="sheet nav-bottom" onClick={() => setShowList(true)}

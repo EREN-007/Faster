@@ -49,6 +49,7 @@ class OptimizeRequest(BaseModel):
 
 class TourCreate(BaseModel):
     name: str = "Tournée"
+    driver_id: int | None = None  # répartiteur : assigner à un livreur
     start: PointIn
     deliveries: list[DeliveryIn] = Field(default_factory=list)
     return_to_start: bool = False
@@ -89,6 +90,10 @@ class DeliveryOut(DeliveryIn):
 
 class TourOut(BaseModel):
     id: int
+    user_id: int | None = None
+    driver_name: str | None = None
+    dispatch_id: int | None = None
+    track_token: str | None = None
     name: str
     created_at: datetime
     start: PointIn
@@ -101,3 +106,77 @@ class TourOut(BaseModel):
     finished_at: datetime | None = None
     deliveries: list[DeliveryOut]
     plan: dict | None = None
+
+
+# ------------------------------------------------------------ authentification
+Role = Literal["driver", "dispatcher"]
+
+
+class RegisterIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=8, max_length=200)
+    role: Role = "driver"
+    phone: str = ""
+    vehicle: Vehicle = "car"
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class UserOut(BaseModel):
+    id: int
+    name: str
+    email: str
+    role: str
+    vehicle: str
+    phone: str
+    lang: str
+    has_push: bool = False
+
+
+class TokenOut(BaseModel):
+    token: str
+    user: UserOut
+
+
+class MePatch(BaseModel):
+    name: str | None = None
+    vehicle: Vehicle | None = None
+    phone: str | None = None
+    lang: Literal["fr", "en"] | None = None
+    push_token: str | None = Field(default=None, max_length=300)
+
+
+# ------------------------------------------------------------------ circulation
+class TrafficReportIn(BaseModel):
+    lat: float
+    lon: float
+    level: Literal["moderate", "heavy", "closed"] = "heavy"
+    radius_m: float = Field(default=120, ge=10, le=2000)
+    minutes: float = Field(default=60, ge=1, le=24 * 60)
+    description: str = ""
+
+
+# ------------------------------------------------------------- répartition
+class DispatchIn(BaseModel):
+    name: str = "Répartition"
+    start: PointIn
+    deliveries: list[DeliveryIn] = Field(min_length=1)
+    driver_ids: list[int] = Field(min_length=1)
+    return_to_start: bool = False
+    vehicle: Vehicle = "car"
+    start_time: datetime | None = None
+    winter: Winter = "none"
+    method: Literal["auto", "ortools", "sweep"] = "auto"
+
+
+class DispatchOut(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+    method: str
+    makespan_s: float | None
+    tours: list[TourOut]

@@ -11,7 +11,10 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from zoneinfo import ZoneInfo
+
 from .engine import LatLon, RoutingEngine
+from .graph import profile_key
 from .tsp import Problem, evaluate, solve
 
 DEFAULT_SERVICE_S = 180.0  # 3 minutes par arrêt
@@ -36,6 +39,8 @@ class OptimizeOptions:
     conditions_factor: float = 1.0      # hiver : 1.25 (neige) à 1.5 (verglas)
     method: str = "auto"
     with_geometry: bool = True
+    traffic: bool = True                # profil horaire + incidents en temps réel
+    timezone: str = "America/Moncton"
 
 
 def _rel(t: datetime | None, start: datetime) -> float | None:
@@ -52,8 +57,11 @@ def optimize_tour(
     if has_end:
         points.append(opts.end)  # type: ignore[arg-type]
 
+    hour = start_time.astimezone(ZoneInfo(opts.timezone)).hour if opts.traffic else None
+    key = profile_key(opts.profile, hour)
+
     # 1. Matrice ---------------------------------------------------------
-    T, D = engine.table(points, opts.profile)
+    T, D = engine.table(points, key)
     f = opts.conditions_factor
     T = [[x * f for x in row] for row in T]
     if has_end:
@@ -102,7 +110,7 @@ def optimize_tour(
         route_pts.append(opts.end or start)
     if opts.with_geometry:
         for a, b in zip(route_pts, route_pts[1:]):
-            leg = engine.route(a, b, opts.profile)
+            leg = engine.route(a, b, key)
             legs.append(
                 {
                     "duration": leg.duration * f,

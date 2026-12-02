@@ -14,8 +14,12 @@ export interface StopMarker {
   label: string;
   state: StopState;
   late?: boolean;
+  color?: string; // couleur du livreur (répartition)
   onClick?: () => void;
 }
+
+export const driverColor = (userId: number | null | undefined): string => DRIVER_COLORS[(userId ?? 0) % DRIVER_COLORS.length];
+export const DRIVER_COLORS = ["#2f8cff", "#b07cff", "#ff8a3d", "#2fd08a", "#ff5fa2", "#ffd23d", "#3dd6e0", "#9aa7b5"];
 
 export interface Pose { lng: number; lat: number; bearing: number }
 
@@ -108,15 +112,30 @@ export class MapController {
         m.addLayer(buildingLayer(src, "render_height", "building") as maplibregl.AddLayerObject);
       }
     }
+    const before = m.getLayer("buildings-3d") ? "buildings-3d" : undefined;
     m.addSource("route-done", { type: "geojson", data: EMPTY });
     m.addSource("route", { type: "geojson", data: EMPTY, lineMetrics: true });
     m.addSource("columns", { type: "geojson", data: EMPTY });
+    m.addSource("traffic", { type: "geojson", data: EMPTY });
+    m.addSource("multi", { type: "geojson", data: EMPTY });
+
+    // Tournées de plusieurs livreurs (répartition), une couleur chacun.
+    m.addLayer({
+      id: "multi-glow", type: "line", source: "multi",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 12, 8, 17, 26], "line-blur": 8, "line-opacity": 0.35 },
+    }, before);
+    m.addLayer({
+      id: "multi", type: "line", source: "multi",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 12, 3, 17, 9] },
+    }, before);
 
     m.addLayer({
       id: "route-done", type: "line", source: "route-done",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": "#3a4656", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 3, 17, 10], "line-opacity": 0.8 },
-    }, "buildings-3d");
+    }, before);
     m.addLayer({
       id: "route-glow", type: "line", source: "route",
       layout: { "line-cap": "round", "line-join": "round" },
@@ -126,7 +145,7 @@ export class MapController {
         "line-blur": ["interpolate", ["linear"], ["zoom"], 12, 6, 17, 18],
         "line-opacity": 0.45,
       },
-    }, "buildings-3d");
+    }, before);
     m.addLayer({
       id: "route-core", type: "line", source: "route",
       layout: { "line-cap": "round", "line-join": "round" },
@@ -136,7 +155,7 @@ export class MapController {
         "line-width": ["interpolate", ["exponential", 2], ["zoom"], 12, 3.5, 16, 9, 18, 30, 20, 110],
         "line-gradient": ["interpolate", ["linear"], ["line-progress"], 0, "#6fb2ff", 0.15, "#2f8cff", 1, "#2f8cff"],
       },
-    }, "buildings-3d");
+    }, before);
     m.addLayer({
       id: "route-arrows", type: "line", source: "route",
       layout: { "line-cap": "butt", "line-join": "round" },
@@ -146,7 +165,18 @@ export class MapController {
         "line-opacity": 0.55,
         "line-dasharray": [0, 4, 3],
       },
-    }, "buildings-3d");
+    }, before);
+    // Circulation : tronçons teintés orange (dense) ou rouge (bouchon, fermeture).
+    m.addLayer({
+      id: "traffic", type: "line", source: "traffic",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": ["match", ["get", "level"], "moderate", "#ffa630", "#ff4d5e"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 3, 17, 10],
+        "line-opacity": 0.9,
+        "line-dasharray": ["match", ["get", "level"], "closed", ["literal", [1, 1]], ["literal", [1, 0]]],
+      },
+    }, before);
     // Colonnes de lumière verticales au-dessus des arrêts.
     m.addLayer({
       id: "columns", type: "fill-extrusion", source: "columns",
@@ -208,6 +238,8 @@ export class MapController {
       entry.marker.setLngLat(s.lngLat);
       entry.el.dataset.state = s.state;
       entry.el.dataset.late = s.late ? "1" : "";
+      if (s.color && (s.state === "pending" || s.state === "next")) entry.el.style.setProperty("--c", s.color);
+      else entry.el.style.removeProperty("--c");
       entry.el.innerHTML = `<div class="pin-head"><span>${s.label}</span></div><div class="pin-stem"></div>`;
       entry.state = s.state;
     }
@@ -288,6 +320,19 @@ export class MapController {
     await fade(1, 0, 400);
     this.setRoute(coords);
     await fade(0, 1, 400);
+  }
+
+  setTraffic(fc: GeoJSON.FeatureCollection | null): void {
+    (this.map?.getSource("traffic") as GeoJSONSource | undefined)?.setData(fc ?? EMPTY);
+  }
+
+  setMultiRoutes(routes: { coords: LngLat[]; color: string }[]): void {
+    (this.map?.getSource("multi") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: routes.filter((r) => r.coords.length > 1).map((r) => ({
+        type: "Feature", properties: { color: r.color }, geometry: { type: "LineString", coordinates: r.coords },
+      })),
+    });
   }
 
   // ------------------------------------------------------------ caméra

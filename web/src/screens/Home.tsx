@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { api, type Tour } from "../api";
+import { api, type Tour, type User } from "../api";
 import { useApp } from "../app-context";
 import type { MapController } from "../map/controller";
-import { Gear, Plus } from "../icons";
+import { Gear, List, Plus } from "../icons";
 
-export default function Home({ ctl, onNew, onOpen, onSettings }: {
-  ctl: MapController; onNew: () => void; onOpen: (t: Tour) => void; onSettings: () => void;
+export default function Home({ ctl, user, onNew, onOpen, onBoard, onSettings }: {
+  ctl: MapController; user: User; onNew: () => void; onOpen: (t: Tour) => void; onBoard: () => void; onSettings: () => void;
 }) {
   const { t, fmtDist, fmtDur, settings } = useApp();
   const [tours, setTours] = useState<Tour[] | null>(null);
@@ -27,6 +27,7 @@ export default function Home({ ctl, onNew, onOpen, onSettings }: {
       <div className="topbar">
         <div className="brand">{t.appName} <b>Moncton</b></div>
         <div className="grow" />
+        {user.role === "dispatcher" && <button className="icon-btn" onClick={onBoard} aria-label={t.board} title={t.board}><List /></button>}
         <button className="icon-btn" onClick={onSettings} aria-label={t.settings}><Gear /></button>
       </div>
       <button className="fab" onClick={onNew} aria-label={t.addDelivery}><Plus size={30} /></button>
@@ -43,6 +44,7 @@ export default function Home({ ctl, onNew, onOpen, onSettings }: {
                 <div className={`pill ${tr.status === "done" ? "ok" : ""}`}>{tr.deliveries.length}</div>
                 <div className="grow">
                   <div className="title">{tr.name}</div>
+                  {user.role === "dispatcher" && tr.driver_name && tr.user_id !== user.id && <div className="sub">{tr.driver_name}</div>}
                   <div className="sub num">
                     {new Date(tr.created_at).toLocaleDateString(locale, { day: "numeric", month: "short" })}
                     {" · "}{tr.total_distance_m ? fmtDist(tr.total_distance_m) : "—"}

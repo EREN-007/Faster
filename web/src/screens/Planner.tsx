@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type DeliveryInput, type Suggestion } from "../api";
+import { api, type DeliveryInput, type Dispatch, type Suggestion, type User } from "../api";
 import { useApp } from "../app-context";
 import type { Draft } from "../App";
 import type { MapController, StopMarker } from "../map/controller";
@@ -33,18 +33,26 @@ function isoToTime(iso: string | null): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-export default function Planner({ ctl, draft, setDraft, onBack, onOptimized }: {
+export default function Planner({ ctl, user, draft, setDraft, onBack, onOptimized, onDispatched }: {
   ctl: MapController;
+  user: User;
   draft: Draft;
   setDraft: (f: (d: Draft) => Draft) => void;
   onBack: () => void;
   onOptimized: (t: import("../api").Tour) => void;
+  onDispatched: (d: Dispatch) => void;
 }) {
   const { t, settings, update, toast, fmtTime } = useApp();
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState<{ from: number; to: number; y0: number } | null>(null);
+  // Répartiteur : livreurs sélectionnés (aucun = moi-même).
+  const [drivers, setDrivers] = useState<User[]>([]);
+  const [picked, setPicked] = useState<number[]>([]);
+  useEffect(() => {
+    if (user.role === "dispatcher") api.users("driver").then(setDrivers).catch(() => undefined);
+  }, [user.role]);
 
   // Marqueurs numérotés qui apparaissent sur la carte au fur et à mesure.
   useEffect(() => {
@@ -119,13 +127,26 @@ export default function Planner({ ctl, draft, setDraft, onBack, onOptimized }: {
   const optimize = async () => {
     if (!draft.start || draft.deliveries.length === 0) { toast(t.needTwo); return; }
     setBusy(t.optimizing);
+    const name = draft.name || `${t.appName} ${fmtTime(new Date())}`;
     try {
+      if (picked.length >= 2) {
+        // Plusieurs livreurs : répartition automatique, une tournée chacun.
+        const d = await api.dispatch({
+          name, start: draft.start, deliveries: draft.deliveries, driver_ids: picked,
+          return_to_start: settings.returnToStart, vehicle: settings.vehicle, winter: settings.winter,
+          start_time: new Date().toISOString(),
+        });
+        if (draft.replaces) api.deleteTour(draft.replaces).catch(() => undefined);
+        onDispatched(d);
+        return;
+      }
       const created = await api.createTour({
-        name: draft.name || `${t.appName} ${fmtTime(new Date())}`,
+        name,
         start: draft.start,
         deliveries: draft.deliveries,
         return_to_start: settings.returnToStart,
         vehicle: settings.vehicle,
+        driver_id: picked[0],
       });
       const tour = await api.optimize(created.id, { winter: settings.winter, start_time: new Date().toISOString() });
       if (draft.replaces) api.deleteTour(draft.replaces).catch(() => undefined);
@@ -253,12 +274,26 @@ export default function Planner({ ctl, draft, setDraft, onBack, onOptimized }: {
           </ul>
         </div>
 
+        {user.role === "dispatcher" && drivers.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            <label className="lbl">{t.assignTo}</label>
+            <div className="chips" role="group" aria-label={t.drivers}>
+              <button type="button" className={`chip ${picked.length === 0 ? "on" : ""}`} onClick={() => setPicked([])}>{t.myself}</button>
+              {drivers.map((d) => (
+                <button type="button" key={d.id} className={`chip ${picked.includes(d.id) ? "on" : ""}`} aria-pressed={picked.includes(d.id)}
+                  onClick={() => setPicked((p) => (p.includes(d.id) ? p.filter((x) => x !== d.id) : [...p, d.id]))}>
+                  {d.name}{d.has_push ? " ·" : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <label className="row small" style={{ margin: "10px 0", gap: 10, minHeight: 32 }}>
           <input type="checkbox" checked={settings.returnToStart} onChange={(e) => update({ returnToStart: e.target.checked })} style={{ width: 20, height: 20 }} />
           {t.returnToStart}
         </label>
         <button className="btn primary block" disabled={!draft.start || !draft.deliveries.length || !!busy} onClick={optimize}>
-          {t.optimize}
+          {picked.length >= 2 ? t.dispatchBtn(picked.length) : t.optimize}
         </button>
       </div>
       {busy && (

@@ -61,10 +61,15 @@ export interface Plan {
   timings_ms: { matrix: number; solve: number; geometry: number; total: number };
   start_time: string;
   rerouted_from?: { lat: number; lon: number };
+  traffic_version?: number;
 }
 
 export interface Tour {
   id: number;
+  user_id: number | null;
+  driver_name: string | null;
+  dispatch_id: number | null;
+  track_token: string | null;
   name: string;
   created_at: string;
   start: Point;
@@ -83,12 +88,51 @@ export interface Suggestion { label: string; lat: number; lon: number; source: s
 
 export interface Health { status: string; engine: string; graph: string | null; nodes: number; edges: number; bbox: [number, number, number, number] | null }
 
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: "driver" | "dispatcher";
+  vehicle: Vehicle;
+  phone: string;
+  lang: "fr" | "en";
+  has_push: boolean;
+}
+
+export interface TrafficInfo extends GeoJSON.FeatureCollection {
+  version: number;
+  updated_at: string | null;
+  source: string;
+  error: string | null;
+  incidents: { id: string; level: string; coords: [number, number][]; description: string; source: string; expires_at: string | null }[];
+}
+
+export interface Dispatch { id: number; name: string; created_at: string; method: string; makespan_s: number | null; tours: Tour[] }
+
+// ---------------------------------------------------------------- session
+const TOKEN_KEY = "tournee.token";
+let token: string | null = null;
+try { token = localStorage.getItem(TOKEN_KEY); } catch { /* stockage indisponible */ }
+let onUnauthorized: () => void = () => undefined;
+
+export const auth = {
+  get token() { return token; },
+  set(t: string | null) {
+    token = t;
+    try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+  },
+  onUnauthorized(cb: () => void) { onUnauthorized = cb; },
+};
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  if (res.status === 401 && token && !url.startsWith("/api/auth/login")) {
+    auth.set(null);
+    onUnauthorized();
+  }
   if (!res.ok) {
     let msg = `${res.status}`;
     try {
@@ -101,12 +145,26 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 }
 
 export const api = {
+  register: (b: { name: string; email: string; password: string; role?: string; phone?: string }) =>
+    req<{ token: string; user: User }>("POST", "/api/auth/register", b),
+  login: (email: string, password: string) => req<{ token: string; user: User }>("POST", "/api/auth/login", { email, password }),
+  me: () => req<User>("GET", "/api/auth/me"),
+  updateMe: (p: Partial<Pick<User, "name" | "vehicle" | "phone" | "lang">> & { push_token?: string }) => req<User>("PATCH", "/api/auth/me", p),
+  users: (role?: string) => req<User[]>("GET", `/api/users${role ? `?role=${role}` : ""}`),
+  traffic: () => req<TrafficInfo>("GET", "/api/traffic"),
+  reportTraffic: (r: { lat: number; lon: number; level: "moderate" | "heavy" | "closed"; radius_m?: number; minutes?: number; description?: string }) =>
+    req<unknown>("POST", "/api/traffic/reports", r),
+  deleteReport: (id: string) => req<void>("DELETE", `/api/traffic/reports/${id}`),
+  dispatch: (b: { name: string; start: Point; deliveries: DeliveryInput[]; driver_ids: number[]; return_to_start: boolean; vehicle: Vehicle; winter: Winter; start_time: string }) =>
+    req<Dispatch>("POST", "/api/dispatch", b),
+  getDispatch: (id: number) => req<Dispatch>("GET", `/api/dispatch/${id}`),
+  track: (id: number, t: string) => req<Tour>("GET", `/api/track/${id}?t=${encodeURIComponent(t)}`),
   health: () => req<Health>("GET", "/api/health"),
   geocode: (q: string) => req<Suggestion[]>("GET", `/api/geocode?q=${encodeURIComponent(q)}`),
   network: () => req<GeoJSON.FeatureCollection>("GET", "/api/network"),
-  tours: () => req<Tour[]>("GET", "/api/tours"),
+  tours: (q = "") => req<Tour[]>("GET", `/api/tours${q}`),
   tour: (id: number) => req<Tour>("GET", `/api/tours/${id}`),
-  createTour: (t: { name: string; start: Point; deliveries: DeliveryInput[]; return_to_start: boolean; vehicle: Vehicle }) =>
+  createTour: (t: { name: string; start: Point; deliveries: DeliveryInput[]; return_to_start: boolean; vehicle: Vehicle; driver_id?: number }) =>
     req<Tour>("POST", "/api/tours", t),
   deleteTour: (id: number) => req<void>("DELETE", `/api/tours/${id}`),
   optimize: (id: number, o: { winter: Winter; start_time?: string }) => req<Tour>("POST", `/api/tours/${id}/optimize`, o),
@@ -118,7 +176,13 @@ export const api = {
     req<Delivery>("PATCH", `/api/deliveries/${id}`, { status, proof }),
 };
 
-export function socketUrl(tourId: number): string {
+export function socketUrl(tourId: number, trackToken?: string): string {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  return `${proto}://${location.host}/ws/tours/${tourId}`;
+  const q = trackToken ? `t=${encodeURIComponent(trackToken)}` : `token=${encodeURIComponent(token ?? "")}`;
+  return `${proto}://${location.host}/ws/tours/${tourId}?${q}`;
+}
+
+export function boardSocketUrl(): string {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  return `${proto}://${location.host}/ws/board?token=${encodeURIComponent(token ?? "")}`;
 }

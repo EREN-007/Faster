@@ -1,5 +1,6 @@
 import { useApp, type Settings } from "../app-context";
 import { X } from "../icons";
+import type { User } from "../api";
 
 function Seg<K extends keyof Settings>({ k, options }: { k: K; options: [Settings[K], string][] }) {
   const { settings, update } = useApp();
@@ -23,7 +24,9 @@ function Toggle({ k, label }: { k: keyof Settings; label: string }) {
   );
 }
 
-export default function SettingsSheet({ onClose, demo, styleSource }: { onClose: () => void; demo: boolean; styleSource?: string }) {
+export default function SettingsSheet({ onClose, demo, styleSource, user, onLogout }: {
+  onClose: () => void; demo: boolean; styleSource?: string; user: User | null; onLogout: () => void;
+}) {
   const { t, settings, update } = useApp();
   return (
     <div className="sheet" style={{ zIndex: 25, maxHeight: "88%" }} role="dialog" aria-label={t.settings}>
@@ -33,6 +36,16 @@ export default function SettingsSheet({ onClose, demo, styleSource }: { onClose:
         <button className="icon-btn" onClick={onClose} aria-label={t.close}><X /></button>
       </div>
       <div className="sheet-scroll stack" style={{ paddingBottom: 8 }}>
+        {user && (
+          <div className="item" style={{ borderBottom: 0 }}>
+            <div className="pill start">{user.name.slice(0, 1).toUpperCase()}</div>
+            <div className="grow">
+              <div className="title">{user.name}</div>
+              <div className="sub">{user.email} · {user.role === "dispatcher" ? t.roleDispatcher : t.roleDriver}</div>
+            </div>
+            <button className="btn sm" onClick={onLogout}>{t.logout}</button>
+          </div>
+        )}
         <label className="lbl">{t.language}</label>
         <Seg k="lang" options={[["fr", "Français"], ["en", "English"]]} />
         <label className="lbl">{t.vehicle}</label>

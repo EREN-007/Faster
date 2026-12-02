@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type DeliveryInput, type Point, type Tour } from "./api";
+import { api, auth, type Dispatch, type DeliveryInput, type Point, type Tour, type TrafficInfo, type User } from "./api";
 import { useApp } from "./app-context";
 import { MapController } from "./map/controller";
 import Home from "./screens/Home";
@@ -10,6 +10,9 @@ import Summary from "./screens/Summary";
 import SettingsSheet from "./screens/Settings";
 import Track from "./screens/Track";
 import Snow from "./screens/Snow";
+import Login from "./screens/Login";
+import DispatchResult from "./screens/DispatchResult";
+import Board from "./screens/Board";
 
 export interface Draft {
   name: string;
@@ -18,48 +21,71 @@ export interface Draft {
   replaces?: number; // tournée à remplacer quand on modifie
 }
 
-type Screen = "home" | "plan" | "result" | "nav" | "summary" | "track";
+type Screen = "home" | "plan" | "result" | "nav" | "summary" | "track" | "dispatch" | "board";
 
 const emptyDraft = (): Draft => ({ name: "", start: null, deliveries: [] });
 
-function routeFromHash(): { screen: Screen; id?: number } {
-  const m = location.hash.match(/^#\/(suivi|tournee)\/(\d+)/);
-  if (m) return { screen: m[1] === "suivi" ? "track" : "result", id: Number(m[2]) };
+function routeFromHash(): { screen: Screen; id?: number; t?: string } {
+  const m = location.hash.match(/^#\/(suivi|tournee)\/(\d+)(?:\?t=([\w-]+))?/);
+  if (m) return { screen: m[1] === "suivi" ? "track" : "result", id: Number(m[2]), t: m[3] };
   return { screen: "home" };
 }
 
 export default function App() {
-  const { settings, t, toast } = useApp();
+  const { settings, t, toast, update } = useApp();
   const mapEl = useRef<HTMLDivElement>(null);
   const [ctl, setCtl] = useState<MapController | null>(null);
-  const [screen, setScreen] = useState<Screen>(() => routeFromHash().screen);
+  const initial = useRef(routeFromHash());
+  const [screen, setScreen] = useState<Screen>(initial.current.screen);
   const [tour, setTour] = useState<Tour | null>(null);
+  const [dispatch, setDispatch] = useState<Dispatch | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [showSettings, setShowSettings] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [traffic, setTraffic] = useState<TrafficInfo | null>(null);
+  const publicTrack = initial.current.screen === "track" && !!initial.current.t;
 
   useEffect(() => {
     const c = new MapController();
     let alive = true;
     c.init(mapEl.current!)
-      .then(() => {
-        if (alive) setCtl(c);
-      })
+      .then(() => { if (alive) setCtl(c); })
       .catch((e) => setMapError(String(e)));
-    return () => {
-      alive = false;
-      c.destroy();
-    };
+    return () => { alive = false; c.destroy(); };
   }, []);
+
+  // Session : jeton enregistré → profil.
+  useEffect(() => {
+    auth.onUnauthorized(() => { setUser(null); setScreen("home"); });
+    if (!auth.token) { setAuthChecked(true); return; }
+    api.me().then((u) => { setUser(u); update({ vehicle: u.vehicle }); })
+      .catch(() => auth.set(null))
+      .finally(() => setAuthChecked(true));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { ctl?.setBattery(settings.battery); }, [ctl, settings.battery]);
   useEffect(() => { ctl?.setVehicleKind(settings.vehicle); }, [ctl, settings.vehicle]);
 
-  // Lien partagé : #/tournee/12 ou #/suivi/12
+  // Circulation en temps réel : rafraîchie toutes les 60 s.
+  const refreshTraffic = useCallback(() => {
+    api.traffic().then((tr) => { setTraffic(tr); ctl?.setTraffic(tr); }).catch(() => undefined);
+  }, [ctl]);
   useEffect(() => {
-    const r = routeFromHash();
-    if (r.id) api.tour(r.id).then(setTour).catch(() => { setScreen("home"); toast(t.error); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!ctl || !user) return;
+    refreshTraffic();
+    const id = setInterval(refreshTraffic, 60_000);
+    return () => clearInterval(id);
+  }, [ctl, user, refreshTraffic]);
+
+  // Lien partagé : #/tournee/12, ou #/suivi/12?t=… (suivi client, sans connexion)
+  useEffect(() => {
+    const r = initial.current;
+    if (!r.id) return;
+    if (r.t) api.track(r.id, r.t).then(setTour).catch(() => toast(t.error));
+    else if (user) api.tour(r.id).then(setTour).catch(() => { setScreen("home"); toast(t.error); });
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = useCallback((s: Screen, tr?: Tour | null) => {
     if (tr !== undefined) setTour(tr);
@@ -82,33 +108,57 @@ export default function App() {
     setScreen("plan");
   }, []);
 
+  // Les listes ne contiennent pas le plan : on recharge la tournée complète avant de l'ouvrir.
+  const openTour = useCallback((tr: Tour) => {
+    api.tour(tr.id).then((full) => go(full.status === "done" ? "summary" : "result", full)).catch(() => toast(t.error));
+  }, [go, toast, t]);
+
+  const logout = () => {
+    auth.set(null);
+    setUser(null);
+    setShowSettings(false);
+    go("home", null);
+  };
+
+  const needLogin = authChecked && !user && !publicTrack;
+
   return (
     <div className="app">
       <div ref={mapEl} className="map" />
       {settings.snowFx && <Snow />}
-      {!ctl && !mapError && <div className="overlay-center"><div className="spinner" /></div>}
+      {(!ctl || !authChecked) && !mapError && <div className="overlay-center"><div className="spinner" /></div>}
       {mapError && <div className="overlay-center"><div className="sheet" style={{ position: "static" }}>{t.error}: {mapError}</div></div>}
 
-      {ctl && screen === "home" && (
-        <Home ctl={ctl} onNew={() => { setDraft(emptyDraft()); setScreen("plan"); }}
-          onOpen={(tr) => go(tr.status === "done" ? "summary" : "result", tr)}
+      {ctl && needLogin && <Login ctl={ctl} onLogged={(u) => { setUser(u); update({ vehicle: u.vehicle }); }} />}
+      {ctl && user && screen === "home" && (
+        <Home ctl={ctl} user={user} onNew={() => { setDraft(emptyDraft()); setScreen("plan"); }}
+          onOpen={openTour}
+          onBoard={() => setScreen("board")}
           onSettings={() => setShowSettings(true)} />
       )}
-      {ctl && screen === "plan" && (
-        <Planner ctl={ctl} draft={draft} setDraft={setDraft} onBack={() => go("home")}
-          onOptimized={(tr) => go("result", tr)} />
+      {ctl && user && screen === "plan" && (
+        <Planner ctl={ctl} user={user} draft={draft} setDraft={setDraft} onBack={() => go("home")}
+          onOptimized={(tr) => go("result", tr)}
+          onDispatched={(d) => { setDispatch(d); setScreen("dispatch"); }} />
       )}
-      {ctl && screen === "result" && tour && (
+      {ctl && user && screen === "result" && tour && (
         <Result ctl={ctl} tour={tour} onStart={(tr) => go("nav", tr)} onEdit={() => editTour(tour)} onBack={() => go("home")} />
       )}
-      {ctl && screen === "nav" && tour && (
-        <Navigate ctl={ctl} tour={tour} setTour={setTour} onFinish={(tr) => go("summary", tr)}
-          onSettings={() => setShowSettings(true)} onExit={() => go("result")} />
+      {ctl && user && screen === "nav" && tour && (
+        <Navigate ctl={ctl} tour={tour} setTour={setTour} traffic={traffic} onTrafficChanged={refreshTraffic}
+          onFinish={(tr) => go("summary", tr)} onSettings={() => setShowSettings(true)} onExit={() => go("result")} />
       )}
-      {ctl && screen === "summary" && tour && <Summary ctl={ctl} tour={tour} onHome={() => go("home", null)} />}
-      {ctl && screen === "track" && tour && <Track ctl={ctl} tour={tour} />}
+      {ctl && user && screen === "summary" && tour && <Summary ctl={ctl} tour={tour} onHome={() => go("home", null)} />}
+      {ctl && user && screen === "dispatch" && dispatch && (
+        <DispatchResult ctl={ctl} dispatch={dispatch} onOpen={openTour} onBoard={() => setScreen("board")} onHome={() => go("home")} />
+      )}
+      {ctl && user && screen === "board" && <Board ctl={ctl} onOpen={openTour} onBack={() => go("home")} />}
+      {ctl && screen === "track" && tour && <Track ctl={ctl} tour={tour} trackToken={initial.current.t} />}
 
-      {showSettings && <SettingsSheet onClose={() => setShowSettings(false)} demo={ctl?.isDemo() ?? false} styleSource={ctl?.styleSource} />}
+      {showSettings && (
+        <SettingsSheet onClose={() => setShowSettings(false)} demo={ctl?.isDemo() ?? false} styleSource={ctl?.styleSource}
+          user={user} onLogout={logout} />
+      )}
     </div>
   );
 }

@@ -27,6 +27,19 @@ class Settings:
     notify_minutes: float = float(os.getenv("NOTIFY_MINUTES", "5"))
     max_deliveries: int = int(os.getenv("MAX_DELIVERIES", "50"))
     timezone: str = os.getenv("TZ_NAME", "America/Moncton")
+    # Authentification
+    jwt_secret_path: Path = Path(os.getenv("JWT_SECRET_PATH", str(BASE_DIR / "data" / ".jwt_secret")))
+    allow_signup: bool = os.getenv("ALLOW_SIGNUP", "1") == "1"  # inscription libre des livreurs
+    # Circulation en temps réel
+    tomtom_api_key: str = os.getenv("TOMTOM_API_KEY", "")
+    traffic_refresh_s: float = float(os.getenv("TRAFFIC_REFRESH_S", "120"))
+    # Notifications
+    public_url: str = os.getenv("PUBLIC_URL", "")  # ex. https://tournee.example.ca (lien de suivi par SMS)
+    twilio_sid: str = os.getenv("TWILIO_ACCOUNT_SID", "")
+    twilio_token: str = os.getenv("TWILIO_AUTH_TOKEN", "")
+    twilio_from: str = os.getenv("TWILIO_FROM", "")
+    push_enabled: bool = os.getenv("PUSH_ENABLED", "1") == "1"
+    expo_access_token: str = os.getenv("EXPO_ACCESS_TOKEN", "")
 
 
 settings = Settings()

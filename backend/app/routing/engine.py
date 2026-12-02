@@ -148,6 +148,7 @@ class OSRMEngine:
         return data
 
     def table(self, points: list[LatLon], profile: str = "car"):
+        profile = profile.split("@")[0]  # OSRM ne gère pas notre profil horaire
         prof = self.PROFILE_MAP.get(profile, "driving")
         data = self._get(
             f"{self.base_url}/table/v1/{prof}/{self._coords(points)}",
@@ -160,6 +161,7 @@ class OSRMEngine:
         return T, D
 
     def route(self, a: LatLon, b: LatLon, profile: str = "car") -> Leg:
+        profile = profile.split("@")[0]
         prof = self.PROFILE_MAP.get(profile, "driving")
         data = self._get(
             f"{self.base_url}/route/v1/{prof}/{self._coords([a, b])}",

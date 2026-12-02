@@ -122,6 +122,8 @@ class RoadGraph:
         self._radj: dict[str, list[list[Arc]]] = {}
         self._index: dict[str, _GridIndex] = {}
         self._max_speed: dict[str, float] = {}
+        self.traffic: dict[int, float] = {}
+        self.traffic_version = 0
 
     # ------------------------------------------------------------------ I/O
     @classmethod
@@ -186,23 +188,37 @@ class RoadGraph:
         base = edge.maxspeed or DEFAULT_SPEEDS_KMH.get(edge.highway, FALLBACK_SPEED_KMH)
         return base * profile.speed_factor
 
-    def adjacency(self, profile_name: str = "car") -> list[list[Arc]]:
-        if profile_name not in self._adj:
-            self._build(profile_name)
-        return self._adj[profile_name]
+    # -------------------------------------------------------- circulation
+    def set_traffic(self, factors: dict[int, float]) -> None:
+        """Facteurs de ralentissement par arête (≥ 1 : l'heuristique A* reste admissible)."""
+        self.traffic = {i: max(1.0, f) for i, f in factors.items() if f > 1.0}
+        self.traffic_version += 1
+        # Les adjacences « avec circulation » sont reconstruites à la demande.
+        for key in [k for k in self._adj if k != _split(k)[0]]:
+            self._adj.pop(key, None)
+            self._radj.pop(key, None)
 
-    def reverse_adjacency(self, profile_name: str = "car") -> list[list[Arc]]:
-        if profile_name not in self._radj:
-            self._build(profile_name)
-        return self._radj[profile_name]
+    def adjacency(self, profile_key: str = "car") -> list[list[Arc]]:
+        """``profile_key`` = ``"car"`` (temps à vide) ou ``"car@8"`` (circulation de 8 h)."""
+        if profile_key not in self._adj:
+            self._build(profile_key)
+        return self._adj[profile_key]
 
-    def max_speed_mps(self, profile_name: str = "car") -> float:
-        if profile_name not in self._max_speed:
-            self._build(profile_name)
-        return self._max_speed[profile_name]
+    def reverse_adjacency(self, profile_key: str = "car") -> list[list[Arc]]:
+        if profile_key not in self._radj:
+            self._build(profile_key)
+        return self._radj[profile_key]
 
-    def _build(self, profile_name: str) -> None:
-        profile = PROFILES[profile_name]
+    def max_speed_mps(self, profile_key: str = "car") -> float:
+        name = _split(profile_key)[0]
+        if name not in self._max_speed:
+            self._build(name)
+        return self._max_speed[name]
+
+    def _build(self, profile_key: str) -> None:
+        name, hour = _split(profile_key)
+        profile = PROFILES[name]
+        live = hour is not None
         n = self.node_count
         adj: list[list[Arc]] = [[] for _ in range(n)]
         radj: list[list[Arc]] = [[] for _ in range(n)]
@@ -213,30 +229,54 @@ class RoadGraph:
             kmh = self.speed_kmh(e, profile)
             vmax = max(vmax, kmh)
             t = e.length / (kmh / 3.6)
+            if live and profile.fixed_speed_kmh is None:
+                t *= hour_factor(e.highway, hour) * self.traffic.get(i, 1.0)
             # Pénalité de feu appliquée en arrivant sur le nœud muni d'un feu.
             t_uv = t + (profile.signal_penalty_s if e.v in self.signals else 0.0)
             t_vu = t + (profile.signal_penalty_s if e.u in self.signals else 0.0)
-            a = Arc(e.v, t_uv, e.length, i, True)
-            adj[e.u].append(a)
+            adj[e.u].append(Arc(e.v, t_uv, e.length, i, True))
             radj[e.v].append(Arc(e.u, t_uv, e.length, i, True))
             if not e.oneway or not profile.respect_oneway:
                 adj[e.v].append(Arc(e.u, t_vu, e.length, i, False))
                 radj[e.u].append(Arc(e.v, t_vu, e.length, i, False))
-        self._adj[profile_name] = adj
-        self._radj[profile_name] = radj
-        self._max_speed[profile_name] = max(vmax, 1.0) / 3.6
-        component = _largest_scc(adj)
-        self._index[profile_name] = _GridIndex(self.lat, self.lon, component)
+        self._adj[profile_key] = adj
+        self._radj[profile_key] = radj
+        if not live:
+            self._max_speed[name] = max(vmax, 1.0) / 3.6
+            component = _largest_scc(adj)
+            self._index[name] = _GridIndex(self.lat, self.lon, component)
 
     # ------------------------------------------------------- accrochage
-    def nearest_node(self, lat: float, lon: float, profile_name: str = "car") -> tuple[int, float]:
+    def nearest_node(self, lat: float, lon: float, profile_key: str = "car") -> tuple[int, float]:
         """Nœud routable le plus proche (dans la plus grande composante fortement connexe)."""
-        if profile_name not in self._index:
-            self._build(profile_name)
-        return self._index[profile_name].nearest(lat, lon)
+        name = _split(profile_key)[0]
+        if name not in self._index:
+            self._build(name)
+        return self._index[name].nearest(lat, lon)
 
     def bbox(self) -> tuple[float, float, float, float]:
         return min(self.lat), min(self.lon), max(self.lat), max(self.lon)
+
+
+def _split(profile_key: str) -> tuple[str, int | None]:
+    name, _, hour = profile_key.partition("@")
+    return name, (int(hour) % 24 if hour else None)
+
+
+def profile_key(profile: str, hour: int | None) -> str:
+    return profile if hour is None else f"{profile}@{hour % 24}"
+
+
+# Circulation historique à Moncton selon l'heure (heures de pointe en semaine).
+_RUSH = {7: 1.15, 8: 1.35, 9: 1.15, 12: 1.1, 15: 1.15, 16: 1.35, 17: 1.35, 18: 1.1}
+_ARTERIALS = {"motorway", "trunk", "primary", "secondary", "motorway_link", "trunk_link", "primary_link"}
+
+
+def hour_factor(highway: str, hour: int) -> float:
+    f = _RUSH.get(hour, 1.0)
+    if highway in _ARTERIALS:
+        return f
+    return 1.0 + (f - 1.0) * 0.4  # les rues résidentielles sont moins touchées
 
 
 class _GridIndex:

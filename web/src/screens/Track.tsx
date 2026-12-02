@@ -5,7 +5,7 @@ import { useApp } from "../app-context";
 import type { MapController } from "../map/controller";
 import { allPoints, fullRoute, markers } from "./common";
 
-export default function Track({ ctl, tour: initial }: { ctl: MapController; tour: Tour }) {
+export default function Track({ ctl, tour: initial, trackToken }: { ctl: MapController; tour: Tour; trackToken?: string }) {
   const { t, fmtTime } = useApp();
   const [tour, setTour] = useState(initial);
   const [last, setLast] = useState<{ lat: number; lon: number; speed: number; at: Date } | null>(null);
@@ -21,7 +21,7 @@ export default function Track({ ctl, tour: initial }: { ctl: MapController; tour
   }, [ctl, tour]);
 
   useEffect(() => {
-    const sock = new WebSocket(socketUrl(initial.id));
+    const sock = new WebSocket(socketUrl(initial.id, trackToken));
     sock.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
       if (m.type === "position") {
@@ -30,7 +30,7 @@ export default function Track({ ctl, tour: initial }: { ctl: MapController; tour
       } else if (m.type === "notification") {
         setNotes((n) => [m.text, ...n].slice(0, 5));
       } else if (m.type === "delivery") {
-        api.tour(initial.id).then(setTour).catch(() => undefined);
+        (trackToken ? api.track(initial.id, trackToken) : api.tour(initial.id)).then(setTour).catch(() => undefined);
       }
     };
     // Interpolation douce entre deux positions reçues.
@@ -48,7 +48,7 @@ export default function Track({ ctl, tour: initial }: { ctl: MapController; tour
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); sock.close(); };
-  }, [ctl, initial.id]);
+  }, [ctl, initial.id, trackToken]);
 
   const done = tour.deliveries.filter((d) => d.status !== "pending").length;
 
