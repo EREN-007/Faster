@@ -7,6 +7,7 @@ import { AppProvider, useApp } from "./AppContext";
 import { MapScene, type MapSceneRef, type Pin } from "./components/MapScene";
 import { Loading } from "./components/ui";
 import { onTourNotification, registerForPush } from "./push";
+import { server } from "./config";
 import Home from "./screens/Home";
 import Login from "./screens/Login";
 import Navigate, { type NavScene } from "./screens/Navigate";
@@ -39,7 +40,7 @@ function Root() {
 
   useEffect(() => {
     session.onUnauthorized(() => setUser(null));
-    session.load().then(async (tok) => {
+    server.load().then(() => session.load()).then(async (tok) => {
       if (tok) await api.me().then(loggedIn).catch(() => session.set(null));
       setReady(true);
     });

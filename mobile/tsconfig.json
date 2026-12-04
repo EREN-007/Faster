@@ -3,8 +3,20 @@
   "compilerOptions": {
     "strict": true,
     "noUnusedLocals": true,
-    "types": ["geojson"],
-    "paths": { "@shared/*": ["../web/src/*"] }
+    "types": [
+      "geojson"
+    ],
+    "paths": {
+      "@shared/*": [
+        "../web/src/*"
+      ],
+      "@maplibre/maplibre-gl-style-spec": [
+        "./node_modules/@maplibre/maplibre-gl-style-spec"
+      ]
+    }
   },
-  "include": ["index.ts", "src"]
+  "include": [
+    "index.ts",
+    "src"
+  ]
 }

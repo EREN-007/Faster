@@ -1,6 +1,6 @@
 // Client de l'API (mêmes points d'entrée que l'application web).
 import * as SecureStore from "expo-secure-store";
-import { API_URL } from "./config";
+import { server } from "./config";
 import type {
   Delivery, DeliveryInput, DeliveryStatus, Point, Suggestion, Tour, TrafficInfo, User, Vehicle, Winter,
 } from "@shared/api";
@@ -29,7 +29,8 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(API_URL + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  if (!server.url) throw new Error("Adresse du serveur non configurée");
+  const res = await fetch(server.url + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
   if (res.status === 401 && token && !path.startsWith("/api/auth/login")) {
     await session.set(null);
     onUnauthorized();
@@ -69,5 +70,5 @@ export const api = {
 };
 
 export function socketUrl(tourId: number): string {
-  return `${API_URL.replace(/^http/, "ws")}/ws/tours/${tourId}?token=${encodeURIComponent(token ?? "")}`;
+  return `${server.url.replace(/^http/, "ws")}/ws/tours/${tourId}?token=${encodeURIComponent(token ?? "")}`;
 }

@@ -1,3 +1,5 @@
+import os
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -45,7 +47,12 @@ def client(tmp_path, demo_graph, services):
     transport = httpx.MockTransport(services.handler)
     ac = httpx.AsyncClient(transport=transport)
     notifier = Notifier(Hub(), TwilioSms("AC1", "tok", "+15065550000", ac), ExpoPush(None, ac), "https://tournee.test")
-    app = create_app(graph=demo_graph, database_url=f"sqlite:///{tmp_path / 't.db'}", secret=b"test-secret",
+    # TEST_DATABASE_URL=postgresql://… pour lancer les mêmes tests contre PostgreSQL.
+    url = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 't.db'}"
+    if not url.startswith("sqlite"):
+        from app import db
+        db.Base.metadata.drop_all(db.make_engine(url))
+    app = create_app(graph=demo_graph, database_url=url, secret=b"test-secret",
                      notifier=notifier)
     with TestClient(app) as c:
         yield c

@@ -1,0 +1,50 @@
+# Builds signés iPhone et Android via EAS (Expo Application Services), et envoi aux stores.
+# Prérequis : secret de dépôt EXPO_TOKEN (expo.dev → Account settings → Access tokens),
+# et projet EAS initialisé une fois (`npx eas init` dans mobile/), voir docs/PUBLICATION.md.
+name: Build EAS (iPhone + Android)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Plateforme
+        type: choice
+        options: [all, ios, android]
+        default: all
+      profile:
+        description: "Profil (preview = test interne, production = stores)"
+        type: choice
+        options: [preview, production]
+        default: preview
+      submit:
+        description: "Envoyer aux stores (TestFlight / Google Play interne) — profil production"
+        type: boolean
+        default: false
+
+jobs:
+  eas:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_API_URL: ${{ vars.TOURNEE_API_URL || '' }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID || '' }}
+      EXPO_OWNER: ${{ vars.EXPO_OWNER || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci
+      - name: Build
+        run: >
+          eas build --platform ${{ inputs.platform }} --profile ${{ inputs.profile }}
+          --non-interactive
+          ${{ inputs.submit && inputs.profile == 'production' && '--auto-submit' || '' }}

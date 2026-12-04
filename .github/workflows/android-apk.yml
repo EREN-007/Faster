@@ -1,0 +1,80 @@
+# Construit l'APK Android de test (profil « preview ») sans compte Expo ni Google Play.
+# Résultat : artefact « tournee-android-apk » à télécharger depuis l'onglet Actions,
+# installable directement sur un téléphone Android (« Installer des applis inconnues »).
+name: APK Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Adresse du serveur par défaut (modifiable ensuite dans l'application)"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "mobile/**"
+      - "web/src/nav/**"
+      - "web/src/map/localStyle.ts"
+      - "web/src/i18n.ts"
+      - "web/src/api.ts"
+      - ".github/workflows/android-apk.yml"
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      APP_VARIANT: preview
+      CI: "1"
+      EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.TOURNEE_API_URL || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Dépendances
+        run: npm ci
+
+      - name: Vérifications (types + tests)
+        run: |
+          npx tsc --noEmit
+          npx vitest run
+
+      - name: Projet Android natif (expo prebuild)
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Compilation de l'APK
+        working-directory: mobile/android
+        run: |
+          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" >> gradle.properties
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+
+      - name: Renommer
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mv android/app/build/outputs/apk/release/app-release.apk "tournee-${VERSION}-preview-${GITHUB_SHA::7}.apk"
+          ls -la *.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tournee-android-apk
+          path: mobile/*.apk
+          retention-days: 30

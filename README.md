@@ -11,7 +11,13 @@ backend/   API FastAPI : routage (Dijkstra, A*, Held-Karp, 2-opt, OR-Tools), ré
 web/       Application web / PWA (React + MapLibre GL + Three.js) : livreur, répartiteur, suivi client
 mobile/    Application mobile native iPhone / Android (Expo + React Native + MapLibre Native)
 scripts/   Préparation des données OSRM
+docs/      HEBERGEMENT.md (où et comment héberger) · PUBLICATION.md (iPhone / Android, stores)
 ```
+
+**Obtenir l'application :** l'APK Android est construit automatiquement par GitHub Actions
+(onglet Actions → « APK Android » → artefact). Pour l'iPhone et les stores, voir
+[docs/PUBLICATION.md](docs/PUBLICATION.md). Pour mettre le serveur en ligne (recommandation :
+Fly.io à Toronto), voir [docs/HEBERGEMENT.md](docs/HEBERGEMENT.md).
 
 ## Démarrage rapide
 
@@ -112,7 +118,8 @@ les traductions et le style de carte (`web/src`, importé via `@shared`). Elle a
 - les notifications push : toucher « Nouvelle tournée » ouvre la tournée ;
 - l'écran qui reste allumé pendant la conduite.
 
-MapLibre Native exige un build de développement : Expo Go ne suffit pas.
+MapLibre Native exige un build natif : Expo Go ne suffit pas. L'adresse du serveur se saisit sur
+l'écran de connexion, donc un même APK fonctionne avec n'importe quel hébergement.
 
 ```bash
 cd mobile && npm install

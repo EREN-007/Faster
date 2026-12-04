@@ -1,0 +1,34 @@
+# Blueprint Render : API + application web (Docker) et PostgreSQL gérés.
+# Render → New → Blueprint → choisir ce dépôt.
+services:
+  - type: web
+    name: tournee-moncton
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: tournee-db, property: connectionString }
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TZ_NAME
+        value: America/Moncton
+      - key: PUBLIC_URL
+        sync: false
+      - key: TOMTOM_API_KEY
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM
+        sync: false
+
+databases:
+  - name: tournee-db
+    plan: basic-256mb
+    databaseName: livraison
