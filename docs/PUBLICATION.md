@@ -12,8 +12,28 @@ chaque modification de `mobile/`, ou à la demande : GitHub → **Actions** → 
 2. Copier l'APK sur le téléphone, l'ouvrir et autoriser « Installer des applis inconnues ».
 3. Au premier lancement, saisir l'adresse du serveur (par exemple `https://tournee-moncton.fly.dev`).
 
-Cet APK s'appelle « Tournée (test) » et peut cohabiter avec la version du Play Store. Il est signé
+Cet APK s'appelle « Faster (test) » et peut cohabiter avec la version du Play Store. Il est signé
 avec une clé de test : parfait pour les livreurs pilotes, mais pas pour le Play Store.
+
+> **Si les jobs échouent en quelques secondes sans rien exécuter**, ouvrez l'exécution : le
+> message « account is locked due to a billing issue » signifie que GitHub a suspendu les Actions
+> du compte. Il faut régler la facturation dans github.com → Settings → Billing and plans, même
+> pour un dépôt public.
+
+### Construire l'APK sur sa propre machine (Linux ou Mac)
+
+Prérequis : Node 22, JDK 17, SDK Android (Android Studio l'installe).
+
+```bash
+cd mobile && npm ci && APP_VARIANT=preview npx expo prebuild --platform android --clean
+```
+
+```bash
+cd mobile/android && ./gradlew assembleRelease
+```
+
+L'APK est dans `mobile/android/app/build/outputs/apk/release/app-release.apk` (environ 64 Mo,
+5 minutes de compilation sur 4 cœurs).
 
 ## 2. iPhone et Android en test interne : EAS Build
 
@@ -74,9 +94,9 @@ Le numéro de build augmente automatiquement à chaque build de production.
 
 | Profil | Nom de l'app | Identifiant | Serveur HTTP autorisé | Usage |
 |---|---|---|---|---|
-| `development` | Tournée (dev) | `ca.tournee.moncton.development` | Oui | Développement avec rechargement à chaud |
-| `preview` | Tournée (test) | `ca.tournee.moncton.preview` | Oui | Livreurs pilotes |
-| `production` | Tournée Moncton | `ca.tournee.moncton` | Non (HTTPS seulement) | Stores |
+| `development` | Faster (dev) | `ca.tournee.moncton.development` | Oui | Développement avec rechargement à chaud |
+| `preview` | Faster (test) | `ca.tournee.moncton.preview` | Oui | Livreurs pilotes |
+| `production` | Faster | `ca.tournee.moncton` | Non (HTTPS seulement) | Stores |
 
 Développement sur votre propre machine (Android Studio, ou Xcode sur Mac) :
 
