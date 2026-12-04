@@ -1,8 +1,8 @@
 // Service worker minimal : met en cache l'application et les tuiles déjà vues
 // pour un fonctionnement dégradé hors ligne (tournée déjà calculée).
-const CACHE = "tournee-v1";
+const CACHE = "faster-v2";
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/index.html", "/manifest.webmanifest", "/icon.svg"])));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"])));
   self.skipWaiting();
 });
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));

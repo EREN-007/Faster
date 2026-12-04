@@ -9,7 +9,7 @@ const variant = (process.env.APP_VARIANT ?? "development") as "development" | "p
 const prod = variant === "production";
 
 const config: ExpoConfig = {
-  name: prod ? "Tournée Moncton" : variant === "preview" ? "Tournée (test)" : "Tournée (dev)",
+  name: prod ? "Faster" : variant === "preview" ? "Faster (test)" : "Faster (dev)",
   slug: "tournee-moncton",
   owner: process.env.EXPO_OWNER || undefined,
   scheme: "tournee",
@@ -19,7 +19,7 @@ const config: ExpoConfig = {
   userInterfaceStyle: "dark",
   backgroundColor: "#0B0F14",
   icon: "./assets/icon.png",
-  splash: { image: "./assets/icon.png", resizeMode: "contain", backgroundColor: "#0B0F14" },
+  splash: { image: "./assets/splash.png", resizeMode: "contain", backgroundColor: "#060606" },
   ios: {
     bundleIdentifier: prod ? "ca.tournee.moncton" : `ca.tournee.moncton.${variant}`,
     supportsTablet: true,
@@ -39,7 +39,7 @@ const config: ExpoConfig = {
     package: prod ? "ca.tournee.moncton" : `ca.tournee.moncton.${variant}`,
     versionCode: 1,
     permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA", "VIBRATE", "POST_NOTIFICATIONS"],
-    adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#0B0F14" },
+    adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#060606" },
   },
   plugins: [
     "@maplibre/maplibre-react-native",

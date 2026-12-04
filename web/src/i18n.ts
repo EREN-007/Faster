@@ -2,7 +2,7 @@
 export type Lang = "fr" | "en";
 
 const fr = {
-  appName: "Tournée",
+  appName: "Faster",
   newTour: "Nouvelle tournée",
   recentTours: "Tournées récentes",
   noTours: "Aucune tournée pour l'instant.",
@@ -146,7 +146,7 @@ const fr = {
 };
 
 const en: typeof fr = {
-  appName: "Route",
+  appName: "Faster",
   newTour: "New route",
   recentTours: "Recent routes",
   noTours: "No routes yet.",
