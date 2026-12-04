@@ -39,14 +39,29 @@ const config: ExpoConfig = {
     package: prod ? "ca.tournee.moncton" : `ca.tournee.moncton.${variant}`,
     versionCode: 1,
     permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA", "VIBRATE", "POST_NOTIFICATIONS"],
+    // Ajoutées par des bibliothèques mais inutiles ici : on les retire (examen Google Play, confiance des livreurs).
+    blockedPermissions: [
+      "android.permission.RECORD_AUDIO",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.USE_BIOMETRIC",
+      "android.permission.USE_FINGERPRINT",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+    ],
     adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#060606" },
   },
   plugins: [
     "@maplibre/maplibre-react-native",
-    ["expo-location", { locationWhenInUsePermission: "Votre position sert au guidage pendant la tournée." }],
+    ["expo-location", {
+      locationWhenInUsePermission: "Votre position sert au guidage pendant la tournée. / Your location is used for guidance during the route.",
+      // Pas de localisation en arrière-plan ni de capteurs de mouvement : uniquement application ouverte.
+      locationAlwaysAndWhenInUsePermission: false,
+      locationAlwaysPermission: false,
+      motionUsagePermission: false,
+    }],
     ["expo-notifications", { color: "#2F8CFF" }],
-    ["expo-image-picker", { cameraPermission: "La caméra sert à photographier la preuve de livraison." }],
-    "expo-secure-store",
+    ["expo-image-picker", { cameraPermission: "La caméra sert à photographier la preuve de livraison.", microphonePermission: false, photosPermission: false }],
+    ["expo-secure-store", { faceIDPermission: false }],
     ["expo-build-properties", { android: { usesCleartextTraffic: !prod } }],
   ],
   extra: {
