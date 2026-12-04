@@ -64,7 +64,8 @@ jobs:
       - name: Compilation de l'APK
         working-directory: mobile/android
         run: |
-          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" >> gradle.properties
+          # Le fichier généré ne finit pas par un saut de ligne : on en ajoute un avant.
+          printf '\norg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g\n' >> gradle.properties
           ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
 
       - name: Renommer
