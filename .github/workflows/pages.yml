@@ -1,0 +1,55 @@
+# Publie l'application web sur GitHub Pages : https://<compte>.github.io/<dépôt>/
+# L'API est hébergée ailleurs (Render, voir docs/HEBERGEMENT.md) : son adresse se règle dans
+# Settings → Secrets and variables → Actions → Variables → FASTER_API_URL.
+name: Site web (GitHub Pages)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/pensive-sagan-63r3ih", "main"]
+    paths: ["web/**", ".github/workflows/pages.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      VITE_BASE: /${{ github.event.repository.name }}/
+      VITE_API_URL: ${{ vars.FASTER_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Avertir si l'API n'est pas configurée
+        if: env.VITE_API_URL == ''
+        run: |
+          echo "::warning::Variable FASTER_API_URL absente. Le site sera publié mais ne pourra pas joindre l'API."
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

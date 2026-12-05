@@ -8,15 +8,31 @@ ARG VITE_MAP_STYLE
 ENV VITE_MAP_STYLE=$VITE_MAP_STYLE
 RUN npm run build
 
+# Vraie carte du Grand Moncton (OpenStreetMap), téléchargée au moment du build.
+# Si OpenStreetMap ne répond pas, le build continue : l'API utilisera la carte de démonstration.
+# Désactiver : --build-arg OSM_GRAPH=0
+FROM python:3.12-slim AS graph
+ARG OSM_GRAPH=1
+WORKDIR /build
+COPY backend/requirements-osm.txt ./
+RUN mkdir -p /out && if [ "$OSM_GRAPH" = "1" ]; then pip install --no-cache-dir -r requirements-osm.txt; fi
+COPY backend/app ./app
+COPY backend/scripts ./scripts
+RUN if [ "$OSM_GRAPH" = "1" ]; then \
+      timeout 900 python scripts/build_moncton_graph.py --out /out/moncton.graph.json \
+      || echo "Carte OSM indisponible : carte de démonstration utilisée"; \
+    fi
+
 FROM python:3.12-slim
 WORKDIR /app/backend
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ .
 COPY --from=web /web/dist /app/web/dist
+COPY --from=graph /out /app/graph
 ENV PYTHONUNBUFFERED=1 PORT=8000 \
     DATABASE_URL=sqlite:////data/livraison.db \
-    GRAPH_PATH=/data/moncton.graph.json \
+    GRAPH_PATH=/app/graph/moncton.graph.json \
     JWT_SECRET_PATH=/data/.jwt_secret
 RUN mkdir -p /data
 VOLUME ["/data"]

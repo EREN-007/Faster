@@ -13,7 +13,6 @@ primary_region = "yyz"
   PORT = "8000"
   TZ_NAME = "America/Moncton"
   DATABASE_URL = "sqlite:////data/livraison.db"   # remplacé par le secret DATABASE_URL si Postgres
-  GRAPH_PATH = "/data/moncton.graph.json"
   JWT_SECRET_PATH = "/data/.jwt_secret"
 
 [mounts]

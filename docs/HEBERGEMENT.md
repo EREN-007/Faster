@@ -18,6 +18,36 @@ Les données clients (noms, adresses, téléphones) et les positions des livreur
 renseignements personnels (LPRPDE). **Héberger au Canada** est le choix le plus simple à défendre
 auprès des clients, des pharmacies en particulier.
 
+## Option tout-GitHub (sans rien installer) : GitHub Pages + Render
+
+Tout se fait dans le navigateur, et chaque `git push` redéploie automatiquement.
+
+| Élément | Où | Comment |
+|---|---|---|
+| Application web | **GitHub Pages** : `https://eren-007.github.io/Faster/` | Workflow `.github/workflows/pages.yml` |
+| API + base PostgreSQL | **Render** (région Virginie) | Blueprint `render.yaml` |
+| Application Android | **GitHub Actions** | Workflow « APK Android », artefact téléchargeable |
+
+1. **Render** : render.com → se connecter avec GitHub → **New → Blueprint** → choisir le dépôt
+   `EREN-007/Faster` → **Apply**. Render crée l'API (`faster-api`) et la base (`faster-db`). Le
+   premier build prend 5 à 10 minutes : il télécharge aussi la vraie carte de Moncton.
+2. Noter l'adresse de l'API affichée par Render, ex. `https://faster-api.onrender.com`, et
+   vérifier `https://faster-api.onrender.com/api/health`.
+3. **GitHub** : Settings → Secrets and variables → Actions → onglet **Variables** →
+   `FASTER_API_URL` = cette adresse.
+4. GitHub → Actions → **Site web (GitHub Pages)** → **Run workflow**. Le site est en ligne sur
+   `https://eren-007.github.io/Faster/`.
+5. Ouvrir le site et **créer tout de suite le premier compte** : il devient répartiteur.
+6. Sur Android, saisir l'adresse de l'API Render dans le champ « Serveur » de l'application.
+
+Coût approximatif : Render « starter » (environ 7 $ US/mois) + base « basic-256mb » (environ
+6 $ US/mois) ; GitHub Pages et Actions sont inclus dans GitHub Pro. Pour un simple essai, les
+deux plans peuvent passer en « free » dans `render.yaml`, mais l'API se met en veille après
+15 minutes sans requête, et la base gratuite expire au bout de 30 jours.
+
+Limite : Render n'a pas de région au Canada. Si l'hébergement au Canada devient exigé, l'API
+peut migrer vers Fly.io (Toronto) sans changer de code (`fly.toml` est prêt).
+
 ## Recommandation
 
 **Étape 1 — prototype et premiers livreurs : Fly.io, région Toronto (`yyz`).**

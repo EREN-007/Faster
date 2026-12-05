@@ -33,7 +33,7 @@ export default function Result({ ctl, tour, onStart, onEdit, onBack }: {
   const list = ordered(tour);
 
   const share = async () => {
-    const url = `${location.origin}/#/tournee/${tour.id}`;
+    const url = `${location.origin}${import.meta.env.BASE_URL}#/tournee/${tour.id}`;
     const text = t.shareText(list.length, url);
     try {
       if (navigator.share) await navigator.share({ title: tour.name, text, url });

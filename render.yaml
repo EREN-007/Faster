@@ -1,24 +1,28 @@
-# Blueprint Render : API + application web (Docker) et PostgreSQL gérés.
-# Render → New → Blueprint → choisir ce dépôt.
+# Blueprint Render : API Faster (Docker) + PostgreSQL géré.
+# render.com → New → Blueprint → choisir le dépôt GitHub → Apply.
+# L'application web est publiée séparément sur GitHub Pages (.github/workflows/pages.yml).
 services:
   - type: web
-    name: tournee-moncton
+    name: faster-api
     runtime: docker
-    plan: starter
+    region: virginia          # pas de région au Canada chez Render ; la plus proche de Moncton
+    plan: starter             # toujours allumé (WebSockets). « free » possible pour essayer : mise en veille après 15 min
+    branch: claude/pensive-sagan-63r3ih
+    autoDeploy: true          # redéploie à chaque push sur la branche
     healthCheckPath: /api/health
-    disk:
-      name: data
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: DATABASE_URL
-        fromDatabase: { name: tournee-db, property: connectionString }
+        fromDatabase: { name: faster-db, property: connectionString }
       - key: JWT_SECRET
         generateValue: true
       - key: TZ_NAME
         value: America/Moncton
+      # Adresse du site web (GitHub Pages) : autorisée à appeler l'API et utilisée dans les liens de suivi SMS.
+      - key: CORS_ORIGINS
+        value: https://eren-007.github.io
       - key: PUBLIC_URL
-        sync: false
+        value: https://eren-007.github.io/Faster
+      # Facultatif : à remplir dans le tableau de bord Render.
       - key: TOMTOM_API_KEY
         sync: false
       - key: TWILIO_ACCOUNT_SID
@@ -29,6 +33,7 @@ services:
         sync: false
 
 databases:
-  - name: tournee-db
-    plan: basic-256mb
+  - name: faster-db
+    region: virginia
+    plan: basic-256mb         # sauvegardes quotidiennes ; « free » expire au bout de 30 jours
     databaseName: livraison
