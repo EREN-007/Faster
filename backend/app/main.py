@@ -68,6 +68,23 @@ log = logging.getLogger("livraison")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 
+class _RedactSecrets(logging.Filter):
+    """Masque les jetons passés dans l'URL des WebSockets (?token=…, ?t=…) dans les journaux d'accès."""
+
+    _re = __import__("re").compile(r"([?&](?:token|t)=)[^&\s\"]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.args:
+            record.args = tuple(self._re.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args)
+        if isinstance(record.msg, str):
+            record.msg = self._re.sub(r"\1***", record.msg)
+        return True
+
+
+for _name in ("uvicorn.access", "uvicorn.error"):
+    logging.getLogger(_name).addFilter(_RedactSecrets())
+
+
 class AppState:
     graph: RoadGraph | None
     engine: RoutingEngine

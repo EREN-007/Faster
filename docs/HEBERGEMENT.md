@@ -56,10 +56,47 @@ Pour la vraie carte de Moncton, générer le graphe sur votre ordinateur
 fiche (§9, option B) : ECS Fargate pour l'API, RDS PostgreSQL, S3 pour les photos, et OSRM sur
 une machine dédiée. Compter au moins 60 à 150 $ US/mois.
 
+## Vercel : pour l'application web seulement
+
+Vercel convient très bien à **l'application web** (fichiers statiques sur un CDN mondial, HTTPS,
+déploiement à chaque `git push`, aperçu par branche). Il ne convient **pas à l'API** :
+
+| Besoin de l'API | Vercel (fonctions serverless) |
+|---|---|
+| WebSockets ouverts en continu (positions en direct, tableau de bord) | Non pris en charge |
+| Graphe routier et circulation gardés en mémoire | Rechargés à chaque démarrage à froid |
+| Tâche de fond (TomTom toutes les 2 min, SMS d'approche) | Pas de processus permanent |
+| Disque persistant (SQLite, graphe, clé) | Système de fichiers éphémère |
+
+Combinaison recommandée : **web sur Vercel + API sur Fly.io (Toronto)**. Tout est prêt
+(`vercel.json`, `.vercelignore`, et l'adresse de l'API configurable avec `VITE_API_URL`).
+
+1. Déployer l'API sur Fly.io (section précédente) et noter son adresse, ex. `https://faster-api.fly.dev`.
+2. Sur vercel.com → **Add New → Project** → importer ce dépôt GitHub. Laisser le dossier racine
+   tel quel : `vercel.json` construit `web/` et publie `web/dist`.
+3. Dans **Settings → Environment Variables** du projet Vercel :
+   `VITE_API_URL=https://faster-api.fly.dev` (et, au besoin, `VITE_MAP_STYLE`). Redéployer.
+4. Côté API, autoriser le domaine Vercel et pointer les liens de suivi vers lui :
+
+```bash
+fly secrets set CORS_ORIGINS=https://<votre-projet>.vercel.app PUBLIC_URL=https://<votre-projet>.vercel.app
+```
+
+Ainsi, le lien envoyé par SMS au client ouvre la page de suivi sur Vercel, qui lit les positions
+en direct sur l'API Fly. Testé localement avec deux domaines distincts : connexion, calcul d'une
+tournée et WebSocket fonctionnent. L'application mobile, elle, se connecte directement à l'API
+(adresse Fly saisie à la connexion).
+
+Coût : le plan gratuit « Hobby » de Vercel est réservé à un usage non commercial ; pour une
+entreprise de livraison, il faut le plan Pro (environ 20 $ US par membre et par mois, à vérifier).
+Si ce coût ne se justifie pas, Fly.io peut servir le web et l'API ensemble, comme aujourd'hui,
+sans rien ajouter.
+
 ## Comparaison
 
 | Hébergeur | Région au Canada | Effort | Coût de départ (approx.) | Verdict |
 |---|---|---|---|---|
+| Vercel (web seulement) | CDN mondial | Très faible | Gratuit (non commercial) / Pro ~20 $ US/mois | Bon pour le web, **pas pour l'API** |
 | **Fly.io** | Oui (Toronto) | Faible | ~5 à 10 $ US/mois | **Recommandé pour commencer** |
 | Render | Non, à ma connaissance | Très faible (`render.yaml` prêt) | ~15 $ US/mois avec Postgres | Le plus simple si l'hébergement au Canada n'est pas exigé |
 | Railway | Non, à ma connaissance | Très faible | ~5 à 20 $ US/mois à l'usage | Équivalent à Render |

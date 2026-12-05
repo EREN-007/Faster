@@ -124,11 +124,21 @@ export const auth = {
   onUnauthorized(cb: () => void) { onUnauthorized = cb; },
 };
 
+// Adresse de l'API. Vide = même domaine que la page (API et web servis ensemble).
+// Sur Vercel, l'API est hébergée ailleurs (ex. Fly.io) : VITE_API_URL=https://mon-api.fly.dev
+export const API_URL: string = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+
+/** Base des WebSockets : ws(s)://hôte de l'API, ou de la page si l'API est sur le même domaine. */
+function wsBase(): string {
+  if (API_URL) return API_URL.replace(/^http/, "ws");
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
+}
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const res = await fetch(API_URL + url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
   if (res.status === 401 && token && !url.startsWith("/api/auth/login")) {
     auth.set(null);
     onUnauthorized();
@@ -177,12 +187,10 @@ export const api = {
 };
 
 export function socketUrl(tourId: number, trackToken?: string): string {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
   const q = trackToken ? `t=${encodeURIComponent(trackToken)}` : `token=${encodeURIComponent(token ?? "")}`;
-  return `${proto}://${location.host}/ws/tours/${tourId}?${q}`;
+  return `${wsBase()}/ws/tours/${tourId}?${q}`;
 }
 
 export function boardSocketUrl(): string {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  return `${proto}://${location.host}/ws/board?token=${encodeURIComponent(token ?? "")}`;
+  return `${wsBase()}/ws/board?token=${encodeURIComponent(token ?? "")}`;
 }

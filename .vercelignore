@@ -1,0 +1,6 @@
+# Vercel n'héberge que l'application web (web/). L'API tourne ailleurs (Fly.io, Render…).
+backend
+mobile
+osrm
+docs
+scripts
