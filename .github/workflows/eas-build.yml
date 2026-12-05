@@ -28,7 +28,7 @@ jobs:
       run:
         working-directory: mobile
     env:
-      EXPO_PUBLIC_API_URL: ${{ vars.TOURNEE_API_URL || '' }}
+      EXPO_PUBLIC_API_URL: ${{ vars.TOURNEE_API_URL || 'https://faster-api-7l7t.onrender.com' }}
       EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID || '' }}
       EXPO_OWNER: ${{ vars.EXPO_OWNER || '' }}
     steps:

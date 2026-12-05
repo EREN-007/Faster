@@ -26,7 +26,7 @@ jobs:
         working-directory: web
     env:
       VITE_BASE: /${{ github.event.repository.name }}/
-      VITE_API_URL: ${{ vars.FASTER_API_URL }}
+      VITE_API_URL: ${{ vars.FASTER_API_URL || 'https://faster-api-7l7t.onrender.com' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

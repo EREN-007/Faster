@@ -33,7 +33,7 @@ jobs:
     env:
       APP_VARIANT: preview
       CI: "1"
-      EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.TOURNEE_API_URL || '' }}
+      EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.TOURNEE_API_URL || 'https://faster-api-7l7t.onrender.com' }}
     steps:
       - uses: actions/checkout@v4
 
