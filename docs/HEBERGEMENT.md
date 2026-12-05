@@ -31,7 +31,7 @@ fly launch --copy-config --no-deploy
 ```
 
 ```bash
-fly volumes create tournee_data --region yyz --size 1
+fly volumes create faster_data --region yyz --size 1
 ```
 
 ```bash

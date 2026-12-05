@@ -1,9 +1,9 @@
 # Déploiement Fly.io — région Toronto (yyz), données au Canada.
 #   fly launch --copy-config --no-deploy   (choisir un nom d'application libre)
-#   fly volumes create tournee_data --region yyz --size 1
+#   fly volumes create faster_data --region yyz --size 1
 #   fly secrets set JWT_SECRET=$(openssl rand -hex 32)
 #   fly deploy
-app = "tournee-moncton"
+app = "faster-moncton"
 primary_region = "yyz"
 
 [build]
@@ -17,7 +17,7 @@ primary_region = "yyz"
   JWT_SECRET_PATH = "/data/.jwt_secret"
 
 [mounts]
-  source = "tournee_data"
+  source = "faster_data"
   destination = "/data"
 
 [http_service]
