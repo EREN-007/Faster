@@ -1,0 +1,79 @@
+# Télécharge la vraie carte routière et les adresses civiques du Grand Moncton (OpenStreetMap)
+# et les enregistre dans backend/data/. Render redéploie ensuite automatiquement l'API.
+# Lancement manuel : Actions → « Carte OSM » → Run workflow. Aussi chaque 1er du mois.
+name: Carte OSM
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 7 1 * *"
+  push:
+    paths: [".github/workflows/map-data.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: map-data
+  cancel-in-progress: false
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Dépendances
+        run: pip install -r requirements-osm.txt httpx
+
+      - name: Réseau routier (Moncton, Dieppe, Riverview et environs)
+        run: |
+          for i in 1 2 3; do
+            python scripts/build_moncton_graph.py --bbox 46.03 -64.93 46.16 -64.62 \
+              --out data/moncton.graph.json.gz && break
+            echo "Overpass occupé, nouvel essai dans 60 s"; sleep 60
+          done
+          test -s data/moncton.graph.json.gz
+
+      - name: Adresses civiques
+        run: |
+          for i in 1 2 3; do
+            python scripts/build_moncton_addresses.py --out data/moncton.addresses.json.gz && break
+            echo "Overpass occupé, nouvel essai dans 60 s"; sleep 60
+          done
+          test -s data/moncton.addresses.json.gz
+
+      - name: Vérification
+        run: |
+          python - <<'EOF'
+          import gzip, json
+          from app.routing.graph import RoadGraph
+          g = RoadGraph.load("data/moncton.graph.json.gz")
+          a, _ = g.nearest_node(46.0880, -64.7782)   # hôtel de ville de Moncton
+          b, _ = g.nearest_node(46.0905, -64.7296)   # CF Champlain, Dieppe
+          from app.routing.shortest_path import astar
+          r = astar(g, a, b)
+          assert r.found, "aucun chemin Moncton → Dieppe"
+          rows = json.load(gzip.open("data/moncton.addresses.json.gz", "rt"))
+          print(f"{g.node_count} nœuds, {len(g.edges)} tronçons, {len(rows)} adresses ; "
+                f"Moncton → Dieppe : {r.length/1000:.1f} km en {r.cost/60:.0f} min")
+          assert g.node_count > 3000 and len(rows) > 1000
+          EOF
+
+      - name: Enregistrer dans le dépôt
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/moncton.graph.json.gz data/moncton.addresses.json.gz
+          if git diff --cached --quiet; then echo "Carte inchangée"; exit 0; fi
+          git commit -m "Carte OSM du Grand Moncton mise à jour ($(date -u +%Y-%m-%d))"
+          git push
