@@ -15,7 +15,7 @@ def test_geocode(client, auth):
     r = client.get("/api/geocode", params={"q": "46.1, -64.8"}, headers=auth).json()
     assert r[0]["lat"] == pytest.approx(46.1)
     r = client.get("/api/geocode", params={"q": "120 rue main"}, headers=auth).json()
-    assert r and r[0]["label"].startswith("120 ")
+    assert r and "120" in r[0]["label"] and "non répertorié" in r[0]["label"]  # pas de faux numéro
 
 
 def test_stateless_optimize(client, auth):

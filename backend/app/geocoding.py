@@ -20,6 +20,7 @@ import httpx
 
 from .routing.geo import haversine_m
 from .routing.graph import RoadGraph
+from .routing.naming import street_type
 
 # Coordonnées approximatives de lieux connus.
 LANDMARKS: list[tuple[str, float, float]] = [
@@ -77,6 +78,11 @@ STREET_TYPES = {
 CITIES = {"moncton", "dieppe", "riverview", "grand", "nb", "n b", "canada", "new brunswick", "nouveau brunswick"}
 
 
+def full_key(name: str) -> str:
+    """Clé d'indexation : cœur du nom + type canonique (« saint george|street »)."""
+    return f"{street_key(name)}|{street_type(normalize(name).split()) or ''}"
+
+
 def street_key(name: str) -> str:
     """Cœur du nom de rue, sans le type de voie : « St. George Street » → « saint george »."""
     toks = normalize(name).split()
@@ -116,9 +122,9 @@ class LocalGeocoder:
             m = re.match(r"\d+", str(num))
             if not m:
                 continue
-            self.addresses.setdefault(street_key(street), []).append(
+            self.addresses.setdefault(full_key(street), []).append(
                 Address(int(m.group()), str(num), street, city, float(la), float(lo)))
-            self.streets.setdefault(street_key(street), (street, [(float(la), float(lo))]))
+            self.streets.setdefault(full_key(street), (street, [(float(la), float(lo))]))
 
     def _index_streets(self, g: RoadGraph) -> None:
         by_key: dict[str, tuple[str, list[tuple[float, float]]]] = {}
@@ -126,7 +132,7 @@ class LocalGeocoder:
             if not e.name:
                 continue
             for name in e.name.split(" / "):
-                k = street_key(name)
+                k = full_key(name)
                 entry = by_key.setdefault(k, (name, []))
                 entry[1].extend([(g.lat[e.u], g.lon[e.u]), (g.lat[e.v], g.lon[e.v])])
         self.streets = by_key
@@ -174,7 +180,13 @@ class LocalGeocoder:
         if len(parts) > 1 and normalize(parts[-1]) in CITIES:
             city = normalize(parts[-1]) if normalize(parts[-1]) in {"moncton", "dieppe", "riverview"} else None
             text = ",".join(parts[:-1])
+        words = normalize(text).split()
+        while words and words[-1] in {"moncton", "dieppe", "riverview", "nb", "canada"}:
+            city = city or (words[-1] if words[-1] in {"moncton", "dieppe", "riverview"} else None)
+            words.pop()
+        text = " ".join(words)
         qk = street_key(text)
+        qt = street_type(words)
         nq = normalize(text)
         if len(nq) < 2:
             return []
@@ -186,18 +198,23 @@ class LocalGeocoder:
                 out.append(Suggestion(label, la, lo, "lieu", 0.9 if nl.startswith(full) else 0.7))
         number = int(re.match(r"\d+", raw_num).group()) if raw_num else None
         for key, (name, pts) in self.streets.items():
-            if not qk or not (key.startswith(qk) or f" {qk}" in f" {key}"):
+            core, _, ktype = key.partition("|")
+            if not qk or not (core.startswith(qk) or f" {qk}" in f" {core}"):
                 continue
-            starts = key.startswith(qk)
+            starts = core.startswith(qk)
+            # « rue st george » → St. George Street avant St. George Boulevard.
+            bonus = 0.0 if not qt or not ktype else (0.1 if qt == ktype else -0.3)
             if number is not None:
                 sug = self._house(key, number, raw_num or "", city)
                 if sug:
-                    sug.score -= 0 if starts else 0.1
+                    sug.score += bonus - (0 if starts else 0.1)
                     out.append(sug)
                     continue
             la, lo = _middle(pts)
-            label = f"{raw_num} {name}" if raw_num else name
-            out.append(Suggestion(f"{label}, Grand Moncton", la, lo, "rue", (0.6 if starts else 0.5) - (0.1 if number else 0)))
+            # Numéro inconnu : on le dit, plutôt que de laisser croire à une position exacte.
+            label = f"{name}, Grand Moncton" + (f" — n° {raw_num} non répertorié (milieu de la rue)" if raw_num else "")
+            out.append(Suggestion(label, la, lo, "rue",
+                                  (0.6 if starts else 0.5) - (0.1 if number else 0) + bonus))
         out.sort(key=lambda s: (-s.score, len(s.label)))
         seen, uniq = set(), []
         for s_ in out:

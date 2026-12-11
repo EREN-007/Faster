@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 
 from .geo import bearing_deg, haversine_m, turn_angle
+from .naming import split_bilingual
 
 MODIFIERS_FR = {
     "straight": "Continuez tout droit",
@@ -60,14 +61,16 @@ def classify(angle: float) -> str:
 
 
 def _text(kind: str, modifier: str, street: str) -> tuple[str, str]:
-    s_fr = f" sur {street}" if street else ""
-    s_en = f" onto {street}" if street else ""
+    # « Rue Main Street » (panneau bilingue) → « Rue Main » en français, « Main Street » en anglais.
+    fr_name, en_name = split_bilingual(street)
+    s_fr = f" sur {fr_name}" if fr_name else ""
+    s_en = f" onto {en_name}" if en_name else ""
     if kind == "depart":
-        return (f"Départ{s_fr}", f"Head out{(' on ' + street) if street else ''}")
+        return (f"Départ{s_fr}", f"Head out{(' on ' + en_name) if en_name else ''}")
     if kind == "arrive":
         return ("Vous êtes arrivé à destination", "You have arrived at your destination")
     if kind == "continue":
-        return (f"Continuez{s_fr}", f"Continue{(' on ' + street) if street else ''}")
+        return (f"Continuez{s_fr}", f"Continue{(' on ' + en_name) if en_name else ''}")
     return (MODIFIERS_FR[modifier] + s_fr, MODIFIERS_EN[modifier] + s_en)
 
 
