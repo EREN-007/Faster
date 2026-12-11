@@ -145,3 +145,28 @@ def test_winter_factor_slows_down(graph):
     base = optimize_tour(e, LatLon(46.088, -64.778), stops, OptimizeOptions(with_geometry=False))
     ice = optimize_tour(e, LatLon(46.088, -64.778), stops, OptimizeOptions(conditions_factor=1.5, with_geometry=False))
     assert ice["summary"]["drive_time_s"] == pytest.approx(base["summary"]["drive_time_s"] * 1.5)
+
+
+# ------------------------------------------------------------ géocodage
+def test_geocoder_real_addresses_and_bilingual_names():
+    from app.geocoding import LocalGeocoder, street_key
+
+    assert street_key("St. George Street") == street_key("rue St-George") == "saint george"
+    assert street_key("Main St") == street_key("Rue Main") == "main"
+    rows = [
+        ["650", "St. George Street", "Moncton", 46.0900, -64.7900],
+        ["660", "St. George Street", "Moncton", 46.0910, -64.7920],
+        ["653", "St. George Street", "Moncton", 46.0895, -64.7905],
+        ["120A", "Rue Champlain", "Dieppe", 46.0950, -64.7300],
+    ]
+    geo = LocalGeocoder(None, rows)
+    exact = geo.search("653 rue st george")[0]
+    assert (exact.lat, exact.lon, exact.source) == (46.0895, -64.7905, "adresse")
+    assert exact.label == "653 St. George Street, Moncton"
+    # 654 : pair, entre 650 et 660 du même côté de la rue → interpolé au 40 %.
+    mid = geo.search("654 St George Street, Moncton")[0]
+    assert mid.source == "adresse interpolée"
+    assert mid.lat == pytest.approx(46.0904) and mid.lon == pytest.approx(-64.7908)
+    assert geo.search("120a champlain")[0].label == "120A Rue Champlain, Dieppe"
+    # Numéro trop loin des numéros connus : pas d'invention de position.
+    assert all(s.source != "adresse" for s in geo.search("9999 st george"))

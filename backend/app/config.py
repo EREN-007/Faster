@@ -15,7 +15,9 @@ class Settings:
     routing_engine: str = os.getenv("ROUTING_ENGINE", "internal")
     osrm_url: str = os.getenv("OSRM_URL", "http://localhost:5000")
     # Graphe OSM produit par scripts/build_moncton_graph.py ; sinon graphe de démo.
-    graph_path: Path = Path(os.getenv("GRAPH_PATH", str(BASE_DIR / "data" / "moncton.graph.json")))
+    # Vraie carte du Grand Moncton (OSM), versionnée dans le dépôt ; sinon graphe de démo.
+    graph_path: Path = Path(os.getenv("GRAPH_PATH", str(BASE_DIR / "data" / "moncton.graph.json.gz")))
+    addresses_path: Path = Path(os.getenv("ADDRESSES_PATH", str(BASE_DIR / "data" / "moncton.addresses.json.gz")))
     database_url: str = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'data' / 'livraison.db'}")
     # "local" (hors ligne) ou "nominatim"
     geocoder: str = os.getenv("GEOCODER", "local")

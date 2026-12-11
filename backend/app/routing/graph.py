@@ -20,6 +20,7 @@ Format du fichier JSON (produit par ``scripts/build_moncton_graph.py``) ::
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
 from dataclasses import dataclass, field
@@ -46,6 +47,7 @@ DEFAULT_SPEEDS_KMH: dict[str, float] = {
 }
 FALLBACK_SPEED_KMH = 30.0
 SIGNAL_PENALTY_S = 12.0  # attente moyenne à un feu
+MAX_LIVE = 3  # réseaux « heure + circulation » gardés en mémoire
 
 NON_DRIVABLE = {"footway", "cycleway", "path", "steps", "pedestrian", "track", "bridleway"}
 NO_BIKE_OR_FOOT = {"motorway", "motorway_link", "trunk", "trunk_link"}
@@ -77,7 +79,7 @@ PROFILES: dict[str, Profile] = {
 }
 
 
-@dataclass
+@dataclass(slots=True)
 class Edge:
     u: int
     v: int
@@ -93,7 +95,7 @@ class Edge:
         return list(pts) if forward else list(reversed(pts))
 
 
-@dataclass
+@dataclass(slots=True)
 class Arc:
     """Arc orienté de la liste d'adjacence d'un profil."""
 
@@ -150,7 +152,7 @@ class RoadGraph:
 
     @classmethod
     def load(cls, path: str | Path) -> "RoadGraph":
-        with open(path, encoding="utf-8") as fh:
+        with _open(path, "rt") as fh:
             return cls.from_dict(json.load(fh))
 
     def to_dict(self) -> dict:
@@ -174,7 +176,7 @@ class RoadGraph:
         }
 
     def save(self, path: str | Path) -> None:
-        with open(path, "w", encoding="utf-8") as fh:
+        with _open(path, "wt") as fh:
             json.dump(self.to_dict(), fh, ensure_ascii=False, separators=(",", ":"))
 
     # ------------------------------------------------------------ profils
@@ -241,6 +243,13 @@ class RoadGraph:
                 radj[e.u].append(Arc(e.v, t_vu, e.length, i, False))
         self._adj[profile_key] = adj
         self._radj[profile_key] = radj
+        if live:
+            # Garde au plus MAX_LIVE réseaux « avec circulation » (un par heure et par véhicule) :
+            # au-delà, on libère le plus ancien pour tenir dans 512 Mo de mémoire.
+            live_keys = [k for k in self._adj if "@" in k]
+            for old_key in live_keys[: max(0, len(live_keys) - MAX_LIVE)]:
+                self._adj.pop(old_key, None)
+                self._radj.pop(old_key, None)
         if not live:
             self._max_speed[name] = max(vmax, 1.0) / 3.6
             component = _largest_scc(adj)
@@ -256,6 +265,13 @@ class RoadGraph:
 
     def bbox(self) -> tuple[float, float, float, float]:
         return min(self.lat), min(self.lon), max(self.lat), max(self.lon)
+
+
+def _open(path: str | Path, mode: str):
+    """Ouvre un fichier JSON, compressé en gzip si son nom finit par .gz."""
+    if str(path).endswith(".gz"):
+        return gzip.open(path, mode, encoding="utf-8")
+    return open(path, mode, encoding="utf-8")
 
 
 def _split(profile_key: str) -> tuple[str, int | None]:

@@ -109,6 +109,21 @@ def load_graph() -> RoadGraph:
     return build_demo_graph()
 
 
+def load_addresses() -> list[list]:
+    """Numéros civiques réels (OSM) ; liste vide si le fichier n'est pas là."""
+    import gzip
+    import json
+
+    p = settings.addresses_path
+    if not p.exists():
+        log.warning("Adresses OSM introuvables (%s) : géocodage par rue seulement.", p)
+        return []
+    with gzip.open(p, "rt", encoding="utf-8") if str(p).endswith(".gz") else open(p, encoding="utf-8") as fh:
+        rows = json.load(fh)
+    log.info("%d adresses civiques chargées", len(rows))
+    return rows
+
+
 def create_app(
     graph: RoadGraph | None = None,
     database_url: str | None = None,
@@ -126,7 +141,7 @@ def create_app(
         else:
             state.engine = InternalEngine(state.graph)
         remote = NominatimGeocoder(settings.nominatim_url) if settings.geocoder == "nominatim" else None
-        state.geocoder = Geocoder(LocalGeocoder(state.graph), remote)
+        state.geocoder = Geocoder(LocalGeocoder(state.graph, [] if graph is not None else load_addresses()), remote)
         if database_url:
             eng = db.make_engine(database_url)
             state.sessions = sessionmaker(bind=eng, expire_on_commit=False)
